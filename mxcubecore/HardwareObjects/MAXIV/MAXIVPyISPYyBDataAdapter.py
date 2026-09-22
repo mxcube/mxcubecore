@@ -35,7 +35,8 @@ class MAXIVPyISPyBDataAdapter(PyISPyBDataAdapter):
             self._PyISPyBDataAdapter__to_proposal(proposal)
             for proposal in self.client.get("proposals")
             if proposal.get("proposalCode").upper() in ["MX", "MB"]
-            and proposal.get("state", "").capitalize() == "Open"
+            # if state is not present or equal to ``None``, consider as ``Open``
+            and (proposal.get("state") or "Open").capitalize() == "Open"
             and int(proposal.get("proposalNumber")) in beamline_proposals_ids
         ]
 
