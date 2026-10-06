@@ -1,6 +1,10 @@
 import logging
 from datetime import datetime, timedelta
 
+from mxcubecore.HardwareObjects.abstract.AbstractCollect import BeamlineConfig
+from mxcubecore.HardwareObjects.abstract.AbstractMultiCollect import (
+    BeamlineConfig as BeamlineMultiConfig,
+)
 from mxcubecore.HardwareObjects.abstract.PyISPyBRestClient import (
     PyISPyBRestClient,
     PyISPyBUnsuccessfulResponse,
@@ -108,6 +112,70 @@ class PyISPyBDataAdapter:
             "cellC": crystal["cell_c"],
             "cellGamma": crystal["cell_gamma"],
             "diffractionPlan": sample_data["DiffractionPlan"]["diffractionPlanId"],
+        }
+
+    def __to_beamline_setup(
+        self,
+        collection: dict,
+        bl_config: BeamlineConfig | BeamlineMultiConfig,
+    ) -> dict:
+        """
+        Transforms data from BeamlineConfig named tumple and collection dict
+        into the format accepted by PyISPyB.
+
+        Args:
+            mx_collection: A dictionary containing data collection information.
+            bl_config: A named tuple containing beamline setup information.
+        """
+        # Present only in MultiCollect BeamlineConfig
+        try:
+            goniostat = {
+                "goniostatMaxOscillationSpeed": bl_config.maximum_phi_speed,
+                "goniostatMinOscillationWidth": bl_config.minimum_phi_oscillation,
+            }
+        except AttributeError:
+            goniostat = {}
+
+        # This is not in use at Max IV but these fields are accepted by pyispyb
+        additional_fields = {}
+        for field in (
+            "focalSpotSizeAtSample",
+            "maxExpTimePerDataCollection",
+            "minTransmission",
+            "CS",
+            "recordTimeStamp",
+        ):
+            try:
+                additional_fields[field] = bl_config._asdict()[field]
+            except KeyError:
+                try:
+                    additional_fields[field] = collection[field]
+                except KeyError:
+                    ...
+
+        # this logic is inherited from ISPyBValueFactory::from_bl_config
+        if bl_config.undulators:
+            undulators = {
+                "undulatorType%s" % (idx + 1): undulator.type
+                for idx, undulator in enumerate(bl_config.undulators)
+                if undulator is not None
+            }
+        else:
+            undulators = {}
+
+        return {
+            "beamDivergenceHorizontal": bl_config.beam_divergence_horizontal,
+            "beamDivergenceVertical": bl_config.beam_divergence_vertical,
+            "focusingOptic": bl_config.focusing_optic,
+            **goniostat,
+            "minExposureTimePerImage": bl_config.minimum_exposure_time,
+            "monochromatorType": bl_config.monochromator_type,
+            "polarisation": bl_config.polarisation,
+            "setupDate": datetime.isoformat(datetime.now()),  # or datetime.now()
+            "synchrotronMode": collection.get("synchrotronMode", ""),
+            "synchrotronName": bl_config.synchrotron_name,
+            **undulators,
+            **additional_fields,
         }
 
     def __find_proposal_by_id(self, proposal_id: int) -> Proposal:
@@ -444,13 +512,14 @@ class PyISPyBDataAdapter:
             session = {}
         return session
 
-    def store_beamline_setup(self, session_id: int, bl_config: dict) -> int | None:
+    def store_beamline_setup(self, session_id: int, bl_setup: dict) -> int | None:
         """
         Stores beamline setup in PyISPyB and associates it with the session.
 
         Args:
             session_id: The id of the session to associate the beamline setup with.
-            bl_config: A dictionary containing beamline setup information.
+            bl_setup: A dictionary containing beamline setup information.
+
         Returns:
             The id of the stored beamline setup. None if failed."""
         beamline_setup_id = None
@@ -458,18 +527,22 @@ class PyISPyBDataAdapter:
         if session:
             try:
                 beamline_setup_id = self.client.post(
-                    "beamline-setups/beamline-setup", json=bl_config
+                    "beamline-setups/beamline-setup", json=bl_setup
                 )
             except PyISPyBUnsuccessfulResponse:
                 self.logger.exception(
                     "Failed to store or update beamline setup in PyISPyB"
                 )
-            bl_config["beamlineSetupId"] = beamline_setup_id
-            session["BeamLineSetup"] = bl_config
+            bl_setup["beamlineSetupId"] = beamline_setup_id
+            session["BeamLineSetup"] = bl_setup
             self.update_session(session)
         return beamline_setup_id
 
-    def store_data_collection(self, mx_collection, bl_config=None):
+    def store_data_collection(
+        self,
+        mx_collection: dict,
+        bl_config: BeamlineConfig | BeamlineMultiConfig | None = None,
+    ) -> tuple[int, int]:
         self.logger.info("Storing datacollection in PyISPyB")
         return self._store_data_collection(mx_collection, bl_config)
 
@@ -480,27 +553,33 @@ class PyISPyBDataAdapter:
     def finalize_data_collection(self, mx_collection):
         return self.update_data_collection(mx_collection)
 
-    def _store_data_collection(self, mx_collection: dict, bl_config: dict | None):
-        """Stores data collection group in PyISPyB and returns the group id.
+    def _store_data_collection(
+        self,
+        mx_collection: dict,
+        bl_config: BeamlineConfig | BeamlineMultiConfig | None,
+    ) -> tuple[int, int]:
+        """
+        Stores data collection group in PyISPyB and returns the group id.
+        If bl_config provided, stores also a beamline setup.
 
         Args:
             mx_collection: A dictionary containing data collection information.
-            bl_config: A dictionary containing beamline setup information (optional).
+            bl_config: An optional named tuple containing beamline setup information.
 
         Returns:
             Store data collection id and detector id if found, otherwise 0.
         """
         detector_id = 0
         if bl_config:
-            bl_config["synchrotronMode"] = bl_config.get(
-                "synchrotronMode", mx_collection.get("synchrotronMode", "")
+            self.store_beamline_setup(
+                mx_collection["sessionId"],
+                self.__to_beamline_setup(mx_collection, bl_config),
             )
-            self.store_beamline_setup(mx_collection["sessionId"], bl_config)
             detector = self.find_detector(
-                bl_config.get("detector_manufacturer", ""),
-                bl_config.get("detector_model", ""),
-                bl_config.get("detector_binning_mode", ""),
-                bl_config.get("detector_type", ""),
+                bl_config.detector_manufacturer,
+                bl_config.detector_model,
+                bl_config.detector_binning_mode,
+                bl_config.detector_type,
             )
             if detector:
                 detector_id = detector.get("detectorId", 0)
