@@ -2292,7 +2292,7 @@ class GphlWorkflow(TaskNode):
             self.skip_collection = True
 
     def init_from_task_data(self, params: dict, sample_model: Sample|None = None):
-        """ Initialise model contents using a task parameter dictionary
+        """ Initialise model contents using a task paramete dictionary
 
         Args:
             params: Parameter dictionary, values overeride SAmple parameters
@@ -2317,9 +2317,7 @@ class GphlWorkflow(TaskNode):
                     print(task)
                     params.update(task["parameters"])
             else:
-                raise ValueError(
-                    f"TEST_FROM_FILE: GPHL_TEST_INPUT file '{fname}' not found"
-                )
+                print("WARNING no GPHL_TEST_INPUT found. test using default values")
 
         # For external workflow parameters (conf. Olof Svensson)
         dd1 = params.get("workflow_parameters")
@@ -2345,7 +2343,6 @@ class GphlWorkflow(TaskNode):
 
         aimed_resolution = None
         energy = None
-        space_group = None
         # Set parameters from sample model, if passed
         if sample_model is not None:
             # Set crystal parameters from sample node
@@ -2363,13 +2360,14 @@ class GphlWorkflow(TaskNode):
             self.protein_acronym = crystal.protein_acronym
             space_group = crystal.space_group
 
+            # Set to current wavelength for now - nothing else available
+            wavelength = HWR.beamline.energy.get_wavelength()
+
             # Set parameters from diffraction plan
             plan = sample_model.diffraction_plan
             if plan:
                 # It is not clear if diffraction_plan is a dict or an object,
                 # and if so which kind
-                # override with plan energy if present
-                energy = getattr(plan, "energy", plan.get("energy")) or energy
                 # NB if 'val' is ever not None but zero we still want to skip it
                 tag = "radiationSensitivity"
                 val = getattr(plan, tag, plan.get(tag))
@@ -2388,25 +2386,21 @@ class GphlWorkflow(TaskNode):
                     val = getattr(plan, tag, plan.get(tag))
                     if val:
                         self.auto_acq_parameters[-1]["image_width"] = val
+                    energy = getattr(plan, "energy", plan.get("energy"))
+                    if val:
+                        energy_limits = HWR.beamline.energy.get_limits()
+                        val = max(val, energy_limits[0])
+                        val = min(val, energy_limits[1])
+                        nrg1 = self.auto_acq_parameters[-1].get("energy")
+                        if not nrg1:
+                            self.auto_acq_parameters[-1]["energy"] = val
+                        nrg0 = self.auto_acq_parameters[0].get("energy")
+                        if nrg0:
+                            val = nrg0
+                        else:
+                            self.auto_acq_parameters[0]["energy"] = val
+                        wavelength = HWR.beamline.energy.calculate_wavelength(val)
             base_prefix = HWR.beamline.session.get_default_prefix(sample_model)
-
-        # Override with params value
-        energy = params.pop("energy", energy) or HWR.beamline.energy.get_value()
-        if energy:
-            energy_limits = HWR.beamline.energy.get_limits()
-            energy = max(energy, energy_limits[0])
-            energy = min(energy, energy_limits[1])
-
-        if self.auto_acq_parameters[0].pop("energy", None):
-            raise Warning(
-                "task auto_acq_parameters[0]['energy'] is no longer used; ignored "
-            )
-        if self.auto_acq_parameters[1].pop("energy", None):
-            raise Warning(
-                "task auto_acq_parameters[1]['energy'] is no longer used; ignored "
-            )
-        self.auto_acq_parameters[0]["energy"] = energy
-        wavelength = HWR.beamline.energy.calculate_wavelength(energy)
 
         # Set sample-related parameters from task dictionary
         unit_cell = params.get("unit_cell")
@@ -2422,22 +2416,21 @@ class GphlWorkflow(TaskNode):
             if all(tpl):
                 self.cell_parameters = tpl
 
+        if self.protein_acronym is None:
+            raise ValueError("protein_acronym must be set for GPhL workflow")
+        space_group = params.get("space_group", space_group)
+        if space_group:
+            self.space_group = crystal_symmetry.SPACEGROUP_MAP.get(space_group)
+            self.input_space_group = self.space_group
+
         # Set use_cell_for_processing default
         self.use_cell_for_processing = False
-        crystal_classes = params.get("crystal_classes")
-        if crystal_classes:
-            self.crystal_classes  = tuple(crystal_classes)
-        else:
-            space_group = params.get("space_group", space_group)
-            if space_group:
-                self.space_group = crystal_symmetry.SPACEGROUP_MAP.get(space_group).name
-                self.input_space_group = self.space_group
-                # Only set use_cell_for_processing to True if space_group is set
-                self.use_cell_for_processing = params.pop(
-                    "use_cell_for_processing", False
-                )
+        if self.input_space_group:
+            # Only set use_cell_for_processing to True if spacegroup is set
+            self.use_cell_for_processing = params.pop("use_cell_for_processing", False)
 
         self.aimed_resolution = params.pop("aimed_resolution", aimed_resolution)
+        energy = params.pop("energy", energy)
 
         # Set attributes directly from params
         self.strategy_settings = HWR.beamline.gphl_workflow.workflow_strategies.get(
