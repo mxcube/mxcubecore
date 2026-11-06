@@ -610,16 +610,21 @@ def test_store_beamline_setup_success(
         },
     }
     client.get.return_value = session
+    mx_collection = default_data_collection()
     bl_config = default_bl_config()
+    bl_setup = adapter._PyISPyBDataAdapter__to_beamline_setup(mx_collection, bl_config)
     client.post.return_value = 101
     adapter.update_session = Mock()
 
-    result = adapter.store_beamline_setup(session_id, bl_config)
+    result = adapter.store_beamline_setup(
+        session_id,
+        bl_setup,
+    )
 
     assert result == 101
     client.post.assert_called_once_with(
         "beamline-setups/beamline-setup",
-        json=bl_config,
+        json=bl_setup,
     )
     adapter.update_session.assert_called_once_with(session)
 
@@ -644,13 +649,20 @@ def test_store_data_collection_with_detector(adapter, client):
     adapter.store_beamline_setup = Mock()
     adapter.find_detector = Mock(return_value={"detectorId": 42})
 
-    result = adapter.store_data_collection(mx_collection, bl_config)
+    frozen_now = datetime(2026, 6, 2, 14, 30, 45)
+    with (
+        patch(
+            "mxcubecore.HardwareObjects.abstract.PyISPyBDataAdapter.datetime"
+        ) as mock_datetime,
+    ):
+        mock_datetime.today.return_value = frozen_now
+        result = adapter.store_data_collection(mx_collection, bl_config)
 
-    assert result == (10, 42)
-    adapter.store_beamline_setup.assert_called_once_with(
-        123,
-        bl_config,
-    )
+        assert result == (10, 42)
+        adapter.store_beamline_setup.assert_called_once_with(
+            123,
+            adapter._PyISPyBDataAdapter__to_beamline_setup(mx_collection, bl_config),
+        )
     adapter.find_detector.assert_called_once_with(
         "ExampleManufacturer",
         "ExampleModel",
