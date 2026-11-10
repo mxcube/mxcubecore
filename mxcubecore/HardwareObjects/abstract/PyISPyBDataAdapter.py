@@ -539,6 +539,9 @@ class PyISPyBDataAdapter:
             self.update_session(session)
         return beamline_setup_id
 
+    def store_data_collection_group(self, mx_collection):
+        self._store_data_collection_group(mx_collection)
+
     def store_data_collection(
         self,
         mx_collection: dict,
