@@ -149,7 +149,15 @@ class QueueSerializer:
                 model = self._handle_interleaved_node(sample_node, n)
 
             else:
-                result.extend(self._queue_to_dict_rec(n))
+                rows = self._queue_to_dict_rec(n)
+
+                # The innermost group of a task is the one it belongs to
+                if isinstance(n, qmo.TaskGroup):
+                    for row in rows:
+                        if isinstance(row, TaskNodeModel) and row.groupID is None:
+                            row.groupID = n._node_id
+
+                result.extend(rows)
                 continue
 
             result.append(self._update_timing(model, n))
