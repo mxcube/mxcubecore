@@ -256,6 +256,12 @@ class Beamline(HardwareObject):
         return self.get_object_by_role("offline_processing")
 
     @property
+    def optical_centring(self) -> HardwareObject | None:
+        """Finds the loop in the sample image (e.g. murko), for the automatic
+        loop centring"""
+        return self.get_object_by_role("optical_centring")
+
+    @property
     def characterisation(self) -> HardwareObject | None:
         return self.get_object_by_role("characterisation")
 
