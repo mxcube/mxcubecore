@@ -709,14 +709,9 @@ def test_update_data_collection_success(
     adapter,
     client,
 ):
-    mx_collection = {
-        "collection_id": 1,
-    }
-
+    mx_collection = {"collection_id": 1}
     client.post.return_value = (1, 99)
-    adapter._store_data_collection_group = Mock(
-        return_value={"dataCollectionGroupId": 99}
-    )
+    adapter._store_data_collection_group = Mock(return_value=99)
 
     result = adapter._update_data_collection(mx_collection)
 

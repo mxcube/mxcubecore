@@ -280,22 +280,25 @@ class PyISPyBDataAdapter:
         }
         return self.__to_session(self.client.post("sessions", json=payload))
 
-    def _store_data_collection_group(self, group_data: dict) -> dict:
+    def _store_data_collection_group(self, group_data: dict) -> int:
         """Stores data collection group in PyISPyB and returns the group id.
+
+        Response from PyISPyB: {
+            "dataCollectionGroupId": 0,
+            "experimentType": "string",
+            "blSampleId": 0,
+            "sessionId": 0,
+            "workflowId": 0
+        }
 
         Args:
             group_data: A dictionary containing data collection group information.
 
         Returns:
-            Response from PyISPyB: {
-                "dataCollectionGroupId": 0,
-                "experimentType": "string",
-                "blSampleId": 0,
-                "sessionId": 0,
-                "workflowId": 0
-            }
+            Number indicating the data collection group id.
         """
-        return self.client.post("datacollections/group", json=group_data)
+        response = self.client.post("datacollections/group", json=group_data)
+        return response["dataCollectionGroupId"]
 
     def _update_data_collection(self, mx_collection: dict) -> tuple[int, int]:
         """Updates data collection in PyISPyB.
@@ -309,9 +312,7 @@ class PyISPyBDataAdapter:
         """
         dc_id, dc_group_id = 0, 0
         if "collection_id" in mx_collection:
-            group_id = self._store_data_collection_group(mx_collection)[
-                "dataCollectionGroupId"
-            ]
+            group_id = self._store_data_collection_group(mx_collection)
             try:
                 dc_id, dc_group_id, *_ = self.client.post(
                     "datacollections/datacollection",
