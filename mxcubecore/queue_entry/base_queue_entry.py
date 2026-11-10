@@ -898,6 +898,13 @@ def mount_sample(data_model, centring_done_cb, async_result):
 
     HWR.beamline.sample_changer.trigger_progress_message("Sample loaded")
     centring_method = HWR.beamline.queue_manager.centring_method
+    # An unattended collect centres the sample in its own tasks
+    if any(
+        isinstance(group, queue_model_objects.UnattendedCollect) and group.is_enabled()
+        for group in data_model.get_children()
+    ):
+        centring_method = CENTRING_METHOD.NONE
+
     if centring_method == CENTRING_METHOD.NONE:
         return
 

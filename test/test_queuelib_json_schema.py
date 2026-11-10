@@ -50,5 +50,6 @@ def test_schema_covers_every_task_node_type():
         "EnergyScanNodeModel",
         "WorkflowNodeModel",
         "XrayCentringNodeModel",
+        "UnattendedCollectNodeModel",
     ):
         assert task_model in defs
