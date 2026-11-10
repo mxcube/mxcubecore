@@ -598,10 +598,7 @@ def test_get_sesssion(
     client.get.assert_called_once_with("sessions/1")
 
 
-def test_store_beamline_setup_success(
-    adapter,
-    client,
-):
+def test_store_beamline_setup_success(adapter, client):
     session_id = 1
     session = {
         "sessionId": 1,
@@ -613,13 +610,13 @@ def test_store_beamline_setup_success(
     mx_collection = default_data_collection()
     bl_config = default_bl_config()
     bl_setup = adapter._PyISPyBDataAdapter__to_beamline_setup(mx_collection, bl_config)
-    client.post.return_value = 101
+    client.post.return_value = {
+        "beamLineSetupId": 101,
+        "synchrotronName": "Max IV",
+    }
     adapter.update_session = Mock()
 
-    result = adapter.store_beamline_setup(
-        session_id,
-        bl_setup,
-    )
+    result = adapter.store_beamline_setup(session_id, bl_setup)
 
     assert result == 101
     client.post.assert_called_once_with(

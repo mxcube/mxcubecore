@@ -529,12 +529,12 @@ class PyISPyBDataAdapter:
             try:
                 beamline_setup_id = self.client.post(
                     "beamline-setups/beamline-setup", json=bl_setup
-                )
+                )["beamLineSetupId"]
             except PyISPyBUnsuccessfulResponse:
                 self.logger.exception(
                     "Failed to store or update beamline setup in PyISPyB"
                 )
-            bl_setup["beamlineSetupId"] = beamline_setup_id
+            bl_setup["beamLineSetupId"] = beamline_setup_id
             session["BeamLineSetup"] = bl_setup
             self.update_session(session)
         return beamline_setup_id
