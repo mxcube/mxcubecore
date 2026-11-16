@@ -180,6 +180,127 @@ class PyISPyBDataAdapter:
             **additional_fields,
         }
 
+    @staticmethod
+    def __to_data_collection(mx_collection: dict) -> dict:
+        """
+        Transforms data from dictionary containing data collection information
+        into the format accepted by PyISPyB.
+
+        Args:
+            mx_collection: a dictionary containing data collection information.
+
+        Returns:
+            Dictionary with data collection information, where
+            ``dataCollectionGroupId`` is the only mandatory field.
+            Keys with ``None`` values are omitted.
+        """
+        fileinfo = mx_collection.get("fileinfo") or {}
+        sample_ref = mx_collection.get("sample_reference") or {}
+        try:
+            osc = mx_collection["oscillation_sequence"][0]
+        # except IndexError:  # TODO ensure with Zac and Alberto
+        #     raise IndexError("Missing oscillaition sequence!!!")
+        except (KeyError, IndexError, TypeError):
+            osc = {}
+
+        axis_end = None
+        if {"start", "range", "number_of_images"} <= osc.keys():
+            axis_end = float(osc["start"]) + (
+                float(osc["range"]) + float(osc.get("offset", 0))
+            ) * int(osc["number_of_images"])
+
+        # TODO: ensure logic with Zac
+        phi_start = -9999
+        rotation_axis = "Phi"
+        if "kappaStart" in osc:
+            phi_start = osc.get("phiStart", -9999)
+            if osc["kappaStart"] not in [0, -9999]:
+                rotation_axis = "Omega"
+
+        start_time = mx_collection.get("collection_start_time")
+        if start_time:
+            try:
+                start_time = datetime.strptime(
+                    start_time, "%Y-%m-%d %H:%M:%S"
+                ).isoformat()
+            except (TypeError, ValueError):
+                pass
+
+        # TODO: confirm calculation with Zac
+        wavelength = mx_collection.get("wavelength")
+        if wavelength is None and mx_collection.get("energy"):
+            wavelength = 12.3984 / float(mx_collection["energy"])
+
+        data = {
+            "dataCollectionGroupId": int(mx_collection["group_id"]),
+            "dataCollectionId": mx_collection.get("collection_id"),
+            "detectorId": mx_collection.get("detector_id"),
+            "strategySubWedgeOrigId": mx_collection.get("screening_sub_wedge_id"),
+            "blSampleId": mx_collection.get("blSampleId")
+            or sample_ref.get("blSampleId"),
+            "experimentType": mx_collection.get("experiment_type"),
+            "runStatus": mx_collection.get("status"),
+            "startTime": start_time,
+            "endTime": datetime.now().isoformat(),
+            "dataCollectionNumber": fileinfo.get("run_number"),
+            "imageDirectory": fileinfo.get("directory"),
+            "imagePrefix": fileinfo.get("prefix"),
+            "imageSuffix": fileinfo.get("suffix"),
+            "fileTemplate": fileinfo.get("template"),
+            "axisStart": osc.get("start"),
+            "axisEnd": axis_end,
+            "axisRange": osc.get("range"),
+            "overlap": -osc["offset"] if osc.get("offset") is not None else None,
+            "numberOfImages": osc.get("number_of_images"),
+            "startImageNumber": osc.get("start_image_number"),
+            "numberOfPasses": osc.get("number_of_passes"),
+            "exposureTime": osc.get("exposure_time"),
+            "kappaStart": osc.get("kappaStart", -9999),
+            "omegaStart": osc.get("start"),
+            "phiStart": phi_start,
+            "rotationAxis": rotation_axis,
+            "detector2Theta": 0,
+            "wavelength": wavelength,
+            "detectorDistance": mx_collection.get(
+                "detector_distance", mx_collection.get("detectorDistance")
+            ),
+            "detectorMode": mx_collection.get("detector_roi_mode"),
+            "binning": mx_collection.get("detector_binning_mode"),
+            "centeringMethod": mx_collection.get("centringMethod"),
+        }
+        # named identically
+        for key in (
+            "sessionId",
+            "transmission",
+            "synchrotronMode",
+            "resolution",
+            "resolutionAtCorner",
+            "actualCenteringPosition",
+            "actualSampleBarcode",
+            "actualContainerBarcode",
+            "comments",
+            "xBeam",
+            "yBeam",
+            "beamSizeAtSampleX",
+            "beamSizeAtSampleY",
+            "beamShape",
+            "slitGapHorizontal",
+            "slitGapVertical",
+            "flux",
+            "flux_end",
+            "totalAbsorbedDose",
+            "undulatorGap1",
+            "undulatorGap2",
+            "undulatorGap3",
+            "xtalSnapshotFullPath1",
+            "xtalSnapshotFullPath2",
+            "xtalSnapshotFullPath3",
+            "xtalSnapshotFullPath4",
+        ):
+            data[key] = mx_collection.get(key)
+
+        return {key: value for key, value in data.items() if value is not None}
+
     def __find_proposal_by_id(self, proposal_id: int) -> Proposal:
         return self.__to_proposal(
             self.client.get("proposals?proposalId=%s" % (proposal_id))[0]
@@ -312,22 +433,31 @@ class PyISPyBDataAdapter:
         Returns:
             Tuple containing data collection id and data collection group id.
         """
-        dc_id, dc_group_id = 0, 0
         if "collection_id" in mx_collection:
             group_id = self._store_data_collection_group(mx_collection)
             try:
-                dc_id, dc_group_id, *_ = self.client.post(
+                response = self.client.post(
                     "datacollections/datacollection",
-                    json={**mx_collection, "group_id": group_id},
+                    json=self.__to_data_collection(
+                        {**mx_collection, "group_id": group_id}
+                    ),
                 )
             except PyISPyBUnsuccessfulResponse:
                 self.logger.exception("Error in _update_data_collection")
+            else:
+                try:
+                    return (
+                        response["dataCollectionId"],
+                        response["dataCollectionGroupId"],
+                    )
+                except KeyError:
+                    self.logger.exception("Malformed response from PyISPyB. Expected ")
         else:
             self.logger.error(
                 "Error in _update_data_collection: collection-id missing, "
                 "the PyISPyB data-collection is not updated."
             )
-        return dc_id, dc_group_id
+        return 0, 0
 
     def store_image(self, image_dict: dict) -> int:
         """Stores a data collection image in PyISPyB.
@@ -590,11 +720,13 @@ class PyISPyBDataAdapter:
             if detector:
                 detector_id = detector.get("detectorId", 0)
 
+        dc_data = self.__to_data_collection(mx_collection)
+        if detector_id:
+            dc_data["detectorId"] = detector_id
+
         response = self.client.post(
             "datacollections/datacollection",
-            json={**mx_collection, "detectorId": detector_id}
-            if detector_id
-            else mx_collection,
+            json=dc_data,
         )
         collection_id = response["dataCollectionId"]
         return collection_id, detector_id
