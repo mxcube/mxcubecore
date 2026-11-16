@@ -9,6 +9,7 @@ except ImportError:
     DUOUSER = None
 
 from mxcubecore.HardwareObjects.abstract.PyISPyBDataAdapter import PyISPyBDataAdapter
+from mxcubecore.HardwareObjects.abstract.PyISPyBValueFactory import to_proposal
 from mxcubecore.model.lims_session import Proposal, Session
 
 DUO_API_URL = "https://duo-api.maxiv.lu.se"
@@ -32,8 +33,8 @@ class MAXIVPyISPyBDataAdapter(PyISPyBDataAdapter):
         duo.login(DUOUSER, DUOPASSWORD)
         beamline_proposals_ids = set(duo.get_beamline_proposals(self.beamline_name))
         return [
-            self._PyISPyBDataAdapter__to_proposal(proposal)
-            for proposal in self.client.get("proposals")
+            to_proposal(proposal)
+            for proposal in self.client.get("proposals?skip=0&limit=1000")
             if proposal.get("proposalCode").upper() in ["MX", "MB"]
             # if state is not present or equal to ``None``, consider as ``Open``
             and (proposal.get("state") or "Open").capitalize() == "Open"

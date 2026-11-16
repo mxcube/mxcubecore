@@ -136,17 +136,14 @@ def sample_response():
 
 def default_data_collection():
     return {
-        "dataCollectionId": 1,
-        "dataCollectionGroupId": 99,
-        "strategySubWedgeOrigId": None,
+        "collectionn_id": 1,
+        "group_id": 99,
+        "screening_sub_wedge_id": None,
         "detectorId": None,
-        "blSubSampleId": None,
-        "startPositionId": 9,
-        "endPositionId": None,
-        "dataCollectionNumber": 1,
+        "fileinfo": {"run_number": 1},
         "startTime": "2015-01-20T16:17:13",
         "endTime": "2015-01-20T16:17:13",
-        "runStatus": "failed",
+        "status": "failed",
         "sessionId": 123,
     }
 

@@ -9,6 +9,10 @@ from mxcubecore.HardwareObjects.abstract.PyISPyBRestClient import (
     PyISPyBRestClient,
     PyISPyBUnsuccessfulResponse,
 )
+from mxcubecore.HardwareObjects.abstract.PyISPyBValueFactory import (
+    to_pyispyb_beamline_setup,
+    to_pyispyb_data_collection,
+)
 from mxcubecore.model.lims_session import Session
 from test.factories.pyispyb_factory import (
     current_user_response,
@@ -122,10 +126,9 @@ def test_find_sessions_by_proposal_and_beamline_for_today(
         patch(
             "mxcubecore.HardwareObjects.abstract.PyISPyBDataAdapter.datetime"
         ) as mock_datetime,
-        patch.object(
-            adapter,
-            "_PyISPyBDataAdapter__is_time_between",
-            side_effect=[True, True, False],
+        patch(
+            "mxcubecore.HardwareObjects.abstract.PyISPyBDataAdapter.is_time_between",
+            side_effect=[True, False],
         ),
     ):
         mock_datetime.today.return_value = frozen_now
@@ -297,7 +300,7 @@ def test_get_samples(
     with (
         patch.object(
             adapter,
-            "_PyISPyBDataAdapter__find_proposal_by_id",
+            "find_proposal_by_id",
             return_value=proposal,
         ) as find_proposal_mock,
         patch.object(
@@ -326,7 +329,7 @@ def test_get_samples_returns_empty_list_on_error(
 ):
     with patch.object(
         adapter,
-        "_PyISPyBDataAdapter__find_proposal_by_id",
+        "find_proposal_by_id",
         side_effect=PyISPyBUnsuccessfulResponse("boom"),
     ):
         result = adapter.get_samples(10)
@@ -440,25 +443,26 @@ def test_get_data_collection(
     adapter,
     client,
 ):
-    client.get.return_value = default_data_collection()
+    frozen_now = datetime(2026, 6, 2, 14, 30, 45)
+    with (
+        patch(
+            "mxcubecore.HardwareObjects.abstract.PyISPyBValueFactory.datetime"
+        ) as mock_datetime,
+    ):
+        mock_datetime.now.return_value = frozen_now
+        dc = default_data_collection()
+        client.get.return_value = dc
 
-    result = adapter.get_data_collection(1)
+        result = adapter.get_data_collection(1)
 
-    client.get.assert_called_once_with("datacollections/1")
-    assert result == {
-        "dataCollectionId": 1,
-        "dataCollectionGroupId": 99,
-        "strategySubWedgeOrigId": None,
-        "detectorId": None,
-        "blSubSampleId": None,
-        "startPositionId": 9,
-        "endPositionId": None,
-        "dataCollectionNumber": 1,
-        "startTime": "2015-01-20 16:17:13",
-        "endTime": "2015-01-20 16:17:13",
-        "runStatus": "failed",
-        "sessionId": 123,
-    }
+        client.get.assert_called_once_with("datacollections/1")
+        dc["startTime"] = datetime.fromisoformat(dc["startTime"]).strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+        dc["endTime"] = datetime.fromisoformat(dc["endTime"]).strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+        assert result == dc
 
 
 def test_get_data_collection_exception(
@@ -622,7 +626,7 @@ def test_store_beamline_setup_success(adapter, client):
     client.get.return_value = session
     mx_collection = default_data_collection()
     bl_config = default_bl_config()
-    bl_setup = adapter._PyISPyBDataAdapter__to_beamline_setup(mx_collection, bl_config)
+    bl_setup = to_pyispyb_beamline_setup(mx_collection, bl_config)
     client.post.return_value = {
         "beamLineSetupId": 101,
         "synchrotronName": "Max IV",
@@ -640,16 +644,23 @@ def test_store_beamline_setup_success(adapter, client):
 
 
 def test_store_data_collection_without_bl_config(adapter, client):
-    mx_collection = default_data_collection()
-    client.post.return_value = {"dataCollectionId": 10, "dataCollectionGroupId": 99}
+    frozen_now = datetime(2026, 6, 2, 14, 30, 45)
+    with (
+        patch(
+            "mxcubecore.HardwareObjects.abstract.PyISPyBValueFactory.datetime"
+        ) as mock_datetime,
+    ):
+        mock_datetime.now.return_value = frozen_now
+        mx_collection = default_data_collection()
+        client.post.return_value = {"dataCollectionId": 10, "dataCollectionGroupId": 99}
 
-    result = adapter.store_data_collection(mx_collection)
+        result = adapter.store_data_collection(mx_collection)
 
-    assert result == (10, 0)
-    client.post.assert_called_once_with(
-        "datacollections/datacollection",
-        json=mx_collection,
-    )
+        assert result == (10, 0)
+        client.post.assert_called_once_with(
+            "datacollections/datacollection",
+            json=to_pyispyb_data_collection(mx_collection),
+        )
 
 
 def test_store_data_collection_with_detector(adapter, client):
@@ -662,30 +673,29 @@ def test_store_data_collection_with_detector(adapter, client):
     frozen_now = datetime(2026, 6, 2, 14, 30, 45)
     with (
         patch(
-            "mxcubecore.HardwareObjects.abstract.PyISPyBDataAdapter.datetime"
+            "mxcubecore.HardwareObjects.abstract.PyISPyBValueFactory.datetime"
         ) as mock_datetime,
     ):
-        mock_datetime.today.return_value = frozen_now
+        mock_datetime.now.return_value = frozen_now
         result = adapter.store_data_collection(mx_collection, bl_config)
 
         assert result == (10, 42)
         adapter.store_beamline_setup.assert_called_once_with(
             123,
-            adapter._PyISPyBDataAdapter__to_beamline_setup(mx_collection, bl_config),
+            to_pyispyb_beamline_setup(mx_collection, bl_config),
         )
-    adapter.find_detector.assert_called_once_with(
-        "ExampleManufacturer",
-        "ExampleModel",
-        "1x1",
-        "PixelDetector",
-    )
-    client.post.assert_called_once_with(
-        "datacollections/datacollection",
-        json={**mx_collection, "detectorId": 42},
-    )
-    assert (
-        mx_collection["detectorId"] is None
-    )  # ensures input data was not modified within store_data_collection method
+        adapter.find_detector.assert_called_once_with(
+            "ExampleManufacturer",
+            "ExampleModel",
+            "1x1",
+            "PixelDetector",
+        )
+        client.post.assert_called_once_with(
+            "datacollections/datacollection",
+            json={**to_pyispyb_data_collection(mx_collection), "detectorId": 42},
+        )
+    # ensure input data was not modified within store_data_collection method
+    assert mx_collection.get("detectorId") is None
 
 
 def test_store_data_collection_without_detector(adapter, client):
@@ -694,14 +704,23 @@ def test_store_data_collection_without_detector(adapter, client):
     client.post.return_value = {"dataCollectionId": 10, "dataCollectionGroupId": 99}
     adapter.store_beamline_setup = Mock()
     adapter.find_detector = Mock(return_value=None)
+    frozen_now = datetime(2026, 6, 2, 14, 30, 45)
+    with (
+        patch(
+            "mxcubecore.HardwareObjects.abstract.PyISPyBValueFactory.datetime"
+        ) as mock_datetime,
+    ):
+        mock_datetime.now.return_value = frozen_now
 
-    result = adapter.store_data_collection(mx_collection, bl_config)
+        result = adapter.store_data_collection(mx_collection, bl_config)
 
-    assert result == (10, 0)
-    client.post.assert_called_once_with(
-        "datacollections/datacollection", json=mx_collection
-    )
-    assert mx_collection["detectorId"] is None
+        assert result == (10, 0)
+        client.post.assert_called_once_with(
+            "datacollections/datacollection",
+            json=to_pyispyb_data_collection(mx_collection),
+        )
+    # ensure input data was not modified within store_data_collection method
+    assert mx_collection.get("detectorId") is None
 
 
 def test_update_data_collection_missing_collection_id(adapter, client):
@@ -720,20 +739,25 @@ def test_update_data_collection_success(
     client,
 ):
     mx_collection = {"collection_id": 1}
-    client.post.return_value = (1, 99)
+    client.post.return_value = {"dataCollectionId": 1, "dataCollectionGroupId": 99}
     adapter._store_data_collection_group = Mock(return_value=99)
+    frozen_now = datetime(2026, 6, 2, 14, 30, 45)
+    with (
+        patch(
+            "mxcubecore.HardwareObjects.abstract.PyISPyBValueFactory.datetime"
+        ) as mock_datetime,
+    ):
+        mock_datetime.now.return_value = frozen_now
+        result = adapter._update_data_collection(mx_collection)
 
-    result = adapter._update_data_collection(mx_collection)
-
-    assert result == (1, 99)
-    adapter._store_data_collection_group.assert_called_once_with(mx_collection)
-    client.post.assert_called_once_with(
-        "datacollections/datacollection",
-        json={**mx_collection, "group_id": 99},
-    )
-    assert (
-        mx_collection.get("group_id") is None
-    )  # ensures input data was not modified within _update_data_collection method
+        assert result == (1, 99)
+        adapter._store_data_collection_group.assert_called_once_with(mx_collection)
+        client.post.assert_called_once_with(
+            "datacollections/datacollection",
+            json=to_pyispyb_data_collection({**mx_collection, "group_id": 99}),
+        )
+    # ensures input data was not modified within _update_data_collection method
+    assert mx_collection.get("group_id") is None
 
 
 def test_store_energy_scan_success(

@@ -9,6 +9,14 @@ from mxcubecore.HardwareObjects.abstract.PyISPyBRestClient import (
     PyISPyBRestClient,
     PyISPyBUnsuccessfulResponse,
 )
+from mxcubecore.HardwareObjects.abstract.PyISPyBValueFactory import (
+    is_time_between,
+    to_proposal,
+    to_pyispyb_beamline_setup,
+    to_pyispyb_data_collection,
+    to_sample,
+    to_session,
+)
 from mxcubecore.model.lims_session import LimsSessionManager, Proposal, Session
 
 
@@ -26,300 +34,22 @@ class PyISPyBDataAdapter:
         self.new_session_duration_days = new_session_duration_days
         self.logger = logging.getLogger("pyispyb_adapter")
 
-    # TODO: move static methods out of this class and file
-    def __is_time_between(
-        self, start_datetime: datetime, end_datetime: datetime
-    ) -> bool:
-        """Checks if the current time is between start and end."""
-        today = datetime.today()  # noqa: DTZ002
-        try:
-            return start_datetime <= today <= end_datetime
-        except TypeError:
-            self.logger.exception(
-                "Invalid date format. start: %s, end: %s, now: %s",
-                start_datetime,
-                end_datetime,
-                today,
-            )
-            return False
-
-    @staticmethod
-    def __to_proposal(proposal: dict[str, str]) -> Proposal:
-        """
-        Converts proposal data received from PyISPyB REST API to a Proposal object.
-        """
-        return Proposal(
-            code=proposal.get("proposalCode").upper(),
-            number=proposal.get("proposalNumber"),
-            proposal_id=str(proposal.get("proposalId")),
-            title=proposal.get("title"),
-            type=proposal.get("type", ""),
-            name=proposal.get("proposal"),
-        )
-
-    def __to_session(self, session: dict) -> Session:
-        """Converts session data received from PyISPyB REST API to a Session object."""
-        proposal_name = session.get("proposal")
-        proposal_code = "".join([c for c in proposal_name if not c.isdigit()])
-        proposal_number = proposal_name[len(proposal_code) :]
-        title = session.get("title", "")
-        start_datetime = datetime.fromisoformat(session.get("startDate"))
-        end_datetime = datetime.fromisoformat(session.get("endDate"))
-        return Session(
-            code=proposal_code,
-            number=proposal_number,
-            proposal_name=proposal_name,
-            proposal_id=str(session.get("proposalId")),
-            session_id=str(session.get("sessionId")),
-            beamline_name=session.get("beamLineName", self.beamline_name),
-            title=title,
-            comments=session.get("comments"),
-            start_datetime=start_datetime,
-            end_datetime=end_datetime,
-            nb_shifts=str(session.get("nbShifts", "")),
-            scheduled=str(session.get("scheduled", "False")),
-            is_scheduled_time=self.__is_time_between(start_datetime, end_datetime),
-            is_scheduled_beamline=True,  # MAX IV does not care about this value
-        )
-
-    @staticmethod
-    def __to_sample(sample_data: dict) -> dict:
-        """
-        Convert sample data get from PyISPyB to internal
-        sample data structure.
-
-        Args:
-            sample_data (dict): The raw sample data from PyISPyB.
-
-        Returns:
-            dict: A dictionary conteining keys required by internal sample structure.
-        """
-        container = sample_data["Container"]
-        crystal = sample_data["Crystal"]
-        return {
-            # experimentType
-            "sampleId": sample_data["blSampleId"],
-            "code": sample_data["code"],
-            "sampleName": sample_data["name"],
-            "sampleLocation": sample_data["location"],
-            "containerSampleChangerLocation": container["sampleChangerLocation"],
-            "containerCode": container["code"],
-            "proteinAcronym": crystal["Protein"]["acronym"],
-            "crystalId": crystal["crystalId"],
-            "crystalSpaceGroup": crystal["space_group"],
-            "cellA": crystal["cell_a"],
-            "cellAlpha": crystal["cell_alpha"],
-            "cellB": crystal["cell_b"],
-            "cellBeta": crystal["cell_beta"],
-            "cellC": crystal["cell_c"],
-            "cellGamma": crystal["cell_gamma"],
-            "diffractionPlan": sample_data["DiffractionPlan"]["diffractionPlanId"],
-        }
-
-    @staticmethod
-    def __to_beamline_setup(
-        collection: dict,
-        bl_config: BeamlineConfig | BeamlineMultiConfig,
-    ) -> dict:
-        """
-        Transforms data from BeamlineConfig named tumple and collection dict
-        into the format accepted by PyISPyB.
-
-        Args:
-            mx_collection: A dictionary containing data collection information.
-            bl_config: A named tuple containing beamline setup information.
-        """
-        # Present only in MultiCollect BeamlineConfig
-        try:
-            goniostat = {
-                "goniostatMaxOscillationSpeed": bl_config.maximum_phi_speed,
-                "goniostatMinOscillationWidth": bl_config.minimum_phi_oscillation,
-            }
-        except AttributeError:
-            goniostat = {}
-
-        # This is not in use at Max IV but these fields are accepted by pyispyb
-        additional_fields = {}
-        for field in (
-            "focalSpotSizeAtSample",
-            "maxExpTimePerDataCollection",
-            "minTransmission",
-            "CS",
-            "recordTimeStamp",
-        ):
-            try:
-                additional_fields[field] = bl_config._asdict()[field]
-            except KeyError:
-                try:
-                    additional_fields[field] = collection[field]
-                except KeyError:
-                    ...
-
-        # this logic is inherited from ISPyBValueFactory::from_bl_config
-        if bl_config.undulators:
-            undulators = {
-                "undulatorType%s" % (idx + 1): undulator.type
-                for idx, undulator in enumerate(bl_config.undulators)
-                if undulator is not None
-            }
-        else:
-            undulators = {}
-
-        return {
-            "beamDivergenceHorizontal": bl_config.beam_divergence_horizontal,
-            "beamDivergenceVertical": bl_config.beam_divergence_vertical,
-            "focusingOptic": bl_config.focusing_optic,
-            **goniostat,
-            "minExposureTimePerImage": bl_config.minimum_exposure_time,
-            "monochromatorType": bl_config.monochromator_type,
-            "polarisation": bl_config.polarisation,
-            "setupDate": datetime.isoformat(datetime.now()),  # or datetime.now()
-            "synchrotronMode": collection.get("synchrotronMode", ""),
-            "synchrotronName": bl_config.synchrotron_name,
-            **undulators,
-            **additional_fields,
-        }
-
-    @staticmethod
-    def __to_data_collection(mx_collection: dict) -> dict:
-        """
-        Transforms data from dictionary containing data collection information
-        into the format accepted by PyISPyB.
-
-        Args:
-            mx_collection: a dictionary containing data collection information.
-
-        Returns:
-            Dictionary with data collection information, where
-            ``dataCollectionGroupId`` is the only mandatory field.
-            Keys with ``None`` values are omitted.
-        """
-        fileinfo = mx_collection.get("fileinfo") or {}
-        sample_ref = mx_collection.get("sample_reference") or {}
-        try:
-            osc = mx_collection["oscillation_sequence"][0]
-        # except IndexError:  # TODO ensure with Zac and Alberto
-        #     raise IndexError("Missing oscillaition sequence!!!")
-        except (KeyError, IndexError, TypeError):
-            osc = {}
-
-        axis_end = None
-        if {"start", "range", "number_of_images"} <= osc.keys():
-            axis_end = float(osc["start"]) + (
-                float(osc["range"]) + float(osc.get("offset", 0))
-            ) * int(osc["number_of_images"])
-
-        # TODO: ensure logic with Zac
-        phi_start = -9999
-        rotation_axis = "Phi"
-        if "kappaStart" in osc:
-            phi_start = osc.get("phiStart", -9999)
-            if osc["kappaStart"] not in [0, -9999]:
-                rotation_axis = "Omega"
-
-        start_time = mx_collection.get("collection_start_time")
-        if start_time:
-            try:
-                start_time = datetime.strptime(
-                    start_time, "%Y-%m-%d %H:%M:%S"
-                ).isoformat()
-            except (TypeError, ValueError):
-                pass
-
-        # TODO: confirm calculation with Zac
-        wavelength = mx_collection.get("wavelength")
-        if wavelength is None and mx_collection.get("energy"):
-            wavelength = 12.3984 / float(mx_collection["energy"])
-
-        data = {
-            "dataCollectionGroupId": int(mx_collection["group_id"]),
-            "dataCollectionId": mx_collection.get("collection_id"),
-            "detectorId": mx_collection.get("detector_id"),
-            "strategySubWedgeOrigId": mx_collection.get("screening_sub_wedge_id"),
-            "blSampleId": mx_collection.get("blSampleId")
-            or sample_ref.get("blSampleId"),
-            "experimentType": mx_collection.get("experiment_type"),
-            "runStatus": mx_collection.get("status"),
-            "startTime": start_time,
-            "endTime": datetime.now().isoformat(),
-            "dataCollectionNumber": fileinfo.get("run_number"),
-            "imageDirectory": fileinfo.get("directory"),
-            "imagePrefix": fileinfo.get("prefix"),
-            "imageSuffix": fileinfo.get("suffix"),
-            "fileTemplate": fileinfo.get("template"),
-            "axisStart": osc.get("start"),
-            "axisEnd": axis_end,
-            "axisRange": osc.get("range"),
-            "overlap": -osc["offset"] if osc.get("offset") is not None else None,
-            "numberOfImages": osc.get("number_of_images"),
-            "startImageNumber": osc.get("start_image_number"),
-            "numberOfPasses": osc.get("number_of_passes"),
-            "exposureTime": osc.get("exposure_time"),
-            "kappaStart": osc.get("kappaStart", -9999),
-            "omegaStart": osc.get("start"),
-            "phiStart": phi_start,
-            "rotationAxis": rotation_axis,
-            "detector2Theta": 0,
-            "wavelength": wavelength,
-            "detectorDistance": mx_collection.get(
-                "detector_distance", mx_collection.get("detectorDistance")
-            ),
-            "detectorMode": mx_collection.get("detector_roi_mode"),
-            "binning": mx_collection.get("detector_binning_mode"),
-            "centeringMethod": mx_collection.get("centringMethod"),
-        }
-        # named identically
-        for key in (
-            "sessionId",
-            "transmission",
-            "synchrotronMode",
-            "resolution",
-            "resolutionAtCorner",
-            "actualCenteringPosition",
-            "actualSampleBarcode",
-            "actualContainerBarcode",
-            "comments",
-            "xBeam",
-            "yBeam",
-            "beamSizeAtSampleX",
-            "beamSizeAtSampleY",
-            "beamShape",
-            "slitGapHorizontal",
-            "slitGapVertical",
-            "flux",
-            "flux_end",
-            "totalAbsorbedDose",
-            "undulatorGap1",
-            "undulatorGap2",
-            "undulatorGap3",
-            "xtalSnapshotFullPath1",
-            "xtalSnapshotFullPath2",
-            "xtalSnapshotFullPath3",
-            "xtalSnapshotFullPath4",
-        ):
-            data[key] = mx_collection.get(key)
-
-        return {key: value for key, value in data.items() if value is not None}
-
-    def __find_proposal_by_id(self, proposal_id: int) -> Proposal:
-        return self.__to_proposal(
-            self.client.get("proposals?proposalId=%s" % (proposal_id))[0]
-        )
-
     def get_current_user_data(self) -> dict:
         """Fetches current user details."""
         return self.client.get("user/current")
 
     def get_proposals(self) -> list[Proposal]:
         """Returns proposals to which authenticated user has access."""
-        return [
-            self.__to_proposal(proposal) for proposal in self.client.get("proposals")
-        ]
+        return [to_proposal(proposal) for proposal in self.client.get("proposals")]
 
     def find_proposal(self, code: str, number: str) -> Proposal:
         """Finds a proposal by its code and number."""
-        return self.__to_proposal(
-            self.client.get("proposals?search=%s%s" % (code, number))[0]
+        return to_proposal(self.client.get("proposals?search=%s%s" % (code, number))[0])
+
+    def find_proposal_by_id(self, proposal_id: int) -> Proposal:
+        """Finds a proposal by its id."""
+        return to_proposal(
+            self.client.get("proposals?proposalId=%s" % (proposal_id))[0]
         )
 
     def get_sessions_by_code_and_number(
@@ -328,7 +58,7 @@ class PyISPyBDataAdapter:
         """Finds a session by its proposal code and number and beamline name."""
         return LimsSessionManager(
             sessions=[
-                self.__to_session(session)
+                to_session(session, beamline)
                 for session in self.client.get(
                     "sessions?proposal=%s%s&beamLineName=%s" % (code, number, beamline)
                 )
@@ -342,12 +72,12 @@ class PyISPyBDataAdapter:
         today = datetime.today()  # noqa: DTZ002
         day, month, year = today.day, today.month, today.year
         return [
-            self.__to_session(session)
+            to_session(session, beamline)
             for session in self.client.get(
                 "sessions?proposal=%s%s&beamLineName=%s&year=%s&month=%s&day=%s"
                 % (code, number, beamline, year, month, day)
             )
-            if self.__is_time_between(
+            if is_time_between(
                 datetime.fromisoformat(session.get("startDate")),
                 datetime.fromisoformat(session.get("endDate")),
             )
@@ -401,7 +131,10 @@ class PyISPyBDataAdapter:
             "comments": "Session created by the BCM",
             "scheduled": False,
         }
-        return self.__to_session(self.client.post("sessions", json=payload))
+        return to_session(
+            self.client.post("sessions", json=payload),
+            self.beamline_name,
+        )
 
     def _store_data_collection_group(self, group_data: dict) -> int:
         """Stores data collection group in PyISPyB and returns the group id.
@@ -438,7 +171,7 @@ class PyISPyBDataAdapter:
             try:
                 response = self.client.post(
                     "datacollections/datacollection",
-                    json=self.__to_data_collection(
+                    json=to_pyispyb_data_collection(
                         {**mx_collection, "group_id": group_id}
                     ),
                 )
@@ -490,7 +223,7 @@ class PyISPyBDataAdapter:
     def get_samples(self, proposal_id: int) -> list[dict]:
         """Fetches samples for the given proposal id from PyISPyB."""
         try:
-            proposal = self.__find_proposal_by_id(proposal_id)
+            proposal = self.find_proposal_by_id(proposal_id)
             samples = self.client.get(
                 "samples?proposal=%s%s&beamLineName=%s"
                 % (proposal.code, proposal.number, self.beamline_name),
@@ -499,7 +232,7 @@ class PyISPyBDataAdapter:
         except PyISPyBUnsuccessfulResponse:
             self.logger.exception("Error in get_samples")
             return []
-        return [self.__to_sample(sample) for sample in samples]
+        return [to_sample(sample) for sample in samples]
 
     def store_robot_action(self, robot_action: dict) -> int:
         """Stores robot action.
@@ -704,7 +437,7 @@ class PyISPyBDataAdapter:
         if bl_config:
             self.store_beamline_setup(
                 mx_collection["sessionId"],
-                self.__to_beamline_setup(mx_collection, bl_config),
+                to_pyispyb_beamline_setup(mx_collection, bl_config),
             )
             detector = self.find_detector(
                 bl_config.detector_manufacturer,
@@ -715,7 +448,7 @@ class PyISPyBDataAdapter:
             if detector:
                 detector_id = detector.get("detectorId", 0)
 
-        dc_data = self.__to_data_collection(mx_collection)
+        dc_data = to_pyispyb_data_collection(mx_collection)
         if detector_id:
             dc_data["detectorId"] = detector_id
 
