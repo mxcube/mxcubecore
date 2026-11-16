@@ -581,10 +581,10 @@ class PyISPyBDataAdapter:
 
     def find_detector(
         self,
-        manufacturer,
-        model,
-        mode,
-        type="",  # noqa: A002
+        manufacturer: str,
+        model: str,
+        mode: str,
+        type: str = "",
     ) -> dict | None:
         """Finds detector by its type, manufacturer, model and mode.
 
@@ -598,16 +598,11 @@ class PyISPyBDataAdapter:
         Returns:
             A dictionary containing detector details.
         """
+        params = {"manufacturer": manufacturer, "model": model, "mode": mode}
+        if type:
+            params["type"] = type
         try:
-            return self.client.get(
-                "detectors?manufacturer=%s&model=%s&mode=%s&type=%s"
-                % (
-                    manufacturer,
-                    model,
-                    mode,
-                    type if type else "",
-                )
-            )
+            return self.client.get("detectors", params=params)
         except PyISPyBUnsuccessfulResponse:
             self.logger.exception("`Exception in find_detector")
             return None

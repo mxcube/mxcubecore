@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
+import requests
 
 from mxcubecore.HardwareObjects.abstract.PyISPyBDataAdapter import PyISPyBDataAdapter
 from mxcubecore.HardwareObjects.abstract.PyISPyBRestClient import (
@@ -504,6 +505,17 @@ def test_get_data_collection_with_string_dates(
     }
 
 
+def _requested_url(client) -> str:
+    """Build the URL requests would send for the mocked client.get call."""
+    endpoint = client.get.call_args.args[0]
+    params = client.get.call_args.kwargs.get("params")
+    return (
+        requests.Request("GET", "http://pyispyb/" + endpoint, params=params)
+        .prepare()
+        .url
+    )
+
+
 def test_find_detector(
     adapter,
     client,
@@ -514,16 +526,17 @@ def test_find_detector(
         manufacturer="ExampleManufacturer",
         model="ExampleModel",
         mode="Standard",
-        type="PixelDetector",
+        type="Pixel Detector",
     )
 
-    client.get.assert_called_once_with(
-        "detectors?manufacturer=ExampleManufacturer"
+    client.get.assert_called_once()
+    assert _requested_url(client) == (
+        "http://pyispyb/detectors?manufacturer=ExampleManufacturer"
         "&model=ExampleModel"
         "&mode=Standard"
-        "&type=PixelDetector"
+        "&type=Pixel+Detector"
     )
-    assert result["detectorId"] == 1
+    assert result == default_detector()
 
 
 def test_find_detector_without_type(
@@ -539,11 +552,11 @@ def test_find_detector_without_type(
         mode="Standard",
     )
 
-    client.get.assert_called_once_with(
-        "detectors?manufacturer=ExampleManufacturer"
+    client.get.assert_called_once()
+    assert _requested_url(client) == (
+        "http://pyispyb/detectors?manufacturer=ExampleManufacturer"
         "&model=ExampleModel"
         "&mode=Standard"
-        "&type="
     )
     assert result == detector
 
