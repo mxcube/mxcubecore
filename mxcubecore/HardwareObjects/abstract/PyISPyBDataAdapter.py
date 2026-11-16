@@ -26,6 +26,7 @@ class PyISPyBDataAdapter:
         self.new_session_duration_days = new_session_duration_days
         self.logger = logging.getLogger("pyispyb_adapter")
 
+    # TODO: move static methods out of this class and file
     def __is_time_between(
         self, start_datetime: datetime, end_datetime: datetime
     ) -> bool:
@@ -42,7 +43,8 @@ class PyISPyBDataAdapter:
             )
             return False
 
-    def __to_proposal(self, proposal: dict[str, str]) -> Proposal:
+    @staticmethod
+    def __to_proposal(proposal: dict[str, str]) -> Proposal:
         """
         Converts proposal data received from PyISPyB REST API to a Proposal object.
         """
@@ -114,8 +116,8 @@ class PyISPyBDataAdapter:
             "diffractionPlan": sample_data["DiffractionPlan"]["diffractionPlanId"],
         }
 
+    @staticmethod
     def __to_beamline_setup(
-        self,
         collection: dict,
         bl_config: BeamlineConfig | BeamlineMultiConfig,
     ) -> dict:
