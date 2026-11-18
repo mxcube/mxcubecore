@@ -439,15 +439,20 @@ class PyISPyBDataAdapter:
                 mx_collection["sessionId"],
                 to_pyispyb_beamline_setup(mx_collection, bl_config),
             )
-            detector = self.find_detector(
+            params = (
                 bl_config.detector_manufacturer,
                 bl_config.detector_model,
                 bl_config.detector_binning_mode,
                 bl_config.detector_type,
             )
-            if detector:
-                detector_id = detector.get("detectorId", 0)
-
+            response = self.find_detector(*params)
+            try:
+                detector_id = response.get("detectorId", 0)
+            except (AttributeError, KeyError):
+                self.logger.warning(
+                    "No detector found for query parameters: %s, %s, %s, %s",
+                    *params,
+                )
         dc_data = to_pyispyb_data_collection(mx_collection)
         if detector_id:
             dc_data["detectorId"] = detector_id
