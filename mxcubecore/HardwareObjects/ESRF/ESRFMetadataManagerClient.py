@@ -509,7 +509,13 @@ class MXCuBEMetadataClient(object):
             dictMetadata["MX_detectorDistance"] = distance
         # Aperture
         if HWR.beamline.beam is not None and HWR.beamline.beam.aperture is not None:
-            dictMetadata["MX_aperture"] = HWR.beamline.beam.aperture.get_value()
+            aperture = HWR.beamline.beam.aperture
+            try:
+                size = aperture.get_size(aperture.get_value())
+            except RuntimeError:
+                size = None
+            if size is not None:
+                dictMetadata["MX_aperture"] = size
         return dictMetadata
 
 
