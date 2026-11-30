@@ -280,11 +280,24 @@ class BaseQueueEntry(QueueEntryContainer):
         self.set_view(view, view_set_queue_entry)
         self._checked_for_exec = False
         self.status = QUEUE_ENTRY_STATUS.NOT_EXECUTED
-        # time.time() at the start and end of the last run, set by QueueManager
-        self.started_at = None
-        self.ended_at = None
         self.type_str = ""
         self._data_model.lims_session_id = HWR.beamline.session.session_id
+
+    @property
+    def started_at(self) -> float | None:
+        return self._data_model.started_at
+
+    @started_at.setter
+    def started_at(self, value: float | None) -> None:
+        self._data_model.started_at = value
+
+    @property
+    def ended_at(self) -> float | None:
+        return self._data_model.ended_at
+
+    @ended_at.setter
+    def ended_at(self, value: float | None) -> None:
+        self._data_model.ended_at = value
 
     def is_failed(self):
         """Returns True if failed"""

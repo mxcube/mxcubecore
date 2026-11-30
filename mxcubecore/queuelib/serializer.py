@@ -103,12 +103,10 @@ class QueueSerializer:
             tasks=self._queue_to_dict_rec(n),
         )
 
-    def _update_timing(self, model: QueueNodeModel) -> QueueNodeModel:
-        """Copy the start and end time of the queue entry onto <model>."""
-        if model.queueID not in (None, -1):
-            _, entry = HWR.beamline.queue_manager.get_entry(model.queueID)
-            model.startedAt = getattr(entry, "started_at", None)
-            model.endedAt = getattr(entry, "ended_at", None)
+    def _update_timing(self, model: QueueNodeModel, node) -> QueueNodeModel:
+        """Copy the start and end time of the last run of <node> onto <model>."""
+        model.startedAt = node.started_at
+        model.endedAt = node.ended_at
 
         return model
 
@@ -152,7 +150,7 @@ class QueueSerializer:
                 result.extend(self._queue_to_dict_rec(n))
                 continue
 
-            result.append(self._update_timing(model))
+            result.append(self._update_timing(model, n))
 
         return result
 
