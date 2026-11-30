@@ -561,23 +561,28 @@ class GphlWorkflow(HardwareObject):
         resolution = data_model.aimed_resolution or HWR.beamline.resolution.get_value()
         resolution = round(resolution, resolution_decimals)
         reslimits = HWR.beamline.resolution.get_limits()
-        if None in reslimits:
-            reslimits = (0.5, 5.0)
-        if resolution < reslimits[0]:
+        read_only = False
+        if None in reslimits or reslimits[0] > reslimits[1]:
+            raise ValueError("Incorrect resolution limits: %s" % reslimits)
+        elif abs(reslimits[0] - reslimits[1]) < 0.1**resolution_decimals:
+            # Just barely possible, with an immovable detector
+            resolution = HWR.beamline.resolution.get_value()
+            read_only = True
+        elif resolution < reslimits[0]:
             resolution = (
                 round(reslimits[0], resolution_decimals) + 0.1**resolution_decimals
             )
-        if resolution > reslimits[1]:
+        elif resolution > reslimits[1]:
             resolution = (
                 round(reslimits[1], resolution_decimals) - 0.1**resolution_decimals
             )
-
         fields["resolution"] = {
             "title": "Resolution",
             "type": "number",
             "default": resolution,
             "minimum": reslimits[0],
             "maximum": reslimits[1],
+            "readOnly": read_only
         }
         fields["strategy"] = {
             "title": "Strategy",
@@ -1620,9 +1625,10 @@ class GphlWorkflow(HardwareObject):
             gphl_workflow_model.dose_correction_factor = 1.0
         gphl_workflow_model.strategy_length = strategy_length
 
+
+        # Determine default_image_width
         reflecting_range_esd = geometric_strategy.reflectingRangeEsd
         gphl_workflow_model.reflecting_range_esd = reflecting_range_esd
-
         allowed_widths = geometric_strategy.allowedWidths
         if allowed_widths:
             default_width_index = geometric_strategy.defaultWidthIdx or 0
@@ -1630,7 +1636,6 @@ class GphlWorkflow(HardwareObject):
             allowed_widths = list(self.config.settings.get("default_image_widths"))
             default_width_index = 0
         if allowed_widths:
-            reflecting_range_esd = gphl_workflow_model.reflecting_range_esd
             if reflecting_range_esd:
                 # Pick allowed width nearest to target
                 target = MOSAICITY_TO_IMAGE_WIDTH * reflecting_range_esd
@@ -1663,9 +1668,9 @@ class GphlWorkflow(HardwareObject):
                 parameters.get("init_spot_dir")
                 and not gphl_workflow_model.characterisation_done
             ):
-                transmission = HWR.beamline.transmission.get_value()
-                if not parameters.get("transmission"):
-                    parameters["transmission"] = transmission
+                parameters.setdefault(
+                    "transmission", HWR.beamline.transmission.get_value()
+                )
                 if not (
                     parameters.get("exposure_time") and parameters.get("image_width")
                 ):
@@ -1676,13 +1681,14 @@ class GphlWorkflow(HardwareObject):
                 new_dose = self.adjust_dose(parameters)["use_dose"]["value"]
             else:
                 image_width = parameters.setdefault("image_width", default_image_width)
-                transmission = parameters.get("transmission")
+                # NBNB TBD recomsider this call - parameters likely wrong for automation
                 maximum_dose = (
                     gphl_workflow_model.calc_maximum_dose(
                         image_width=image_width,
                     )
                     or 0
                 )
+                transmission = parameters.get("transmission")
                 if transmission:
                     new_dose = maximum_dose * transmission / 100
                 elif maximum_dose:
@@ -1694,11 +1700,12 @@ class GphlWorkflow(HardwareObject):
                     elif wftype != "diffractcal":
                         # This is characterisation
                         new_dose *= gphl_workflow_model.characterisation_budget_fraction
-                    if new_dose > self.TRANSMISSION_CUTOFF * maximum_dose / 100:
+                    transmission = 100 * new_dose / maximum_dose
+                    if transmission > 100.0:
+                        transmission = 100.0
+                    elif transmission > self.TRANSMISSION_CUTOFF:
                         transmission = 100
                         new_dose = maximum_dose
-                    else:
-                        transmission = 100 * new_dose / maximum_dose
                     parameters["transmission"] = transmission
 
                 else:

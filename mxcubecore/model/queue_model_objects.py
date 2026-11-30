@@ -2379,8 +2379,9 @@ class GphlWorkflow(TaskNode):
         energy = None
         space_group = None
         # Set parameters from sample model, if passed
-        if sample_model is not None:
-            # Set crystal parameters from sample node
+        if sample_model and not self.automation_mode:
+            # Set crystal parameters from sample node.
+            # In automation mode this is the responsibility of the calling program
             crystal = sample_model.crystals[0]
             tpl = (
                 crystal.cell_a,
@@ -2400,6 +2401,7 @@ class GphlWorkflow(TaskNode):
             if plan:
                 # It is not clear if diffraction_plan is a dict or an object,
                 # and if so which kind
+                #
                 # override with plan energy if present
                 energy = getattr(plan, "energy", plan.get("energy")) or energy
                 # NB if 'val' is ever not None but zero we still want to skip it
@@ -2423,11 +2425,13 @@ class GphlWorkflow(TaskNode):
             base_prefix = HWR.beamline.session.get_default_prefix(sample_model)
 
         # Override with params value
-        energy = params.pop("energy", energy) or HWR.beamline.energy.get_value()
+        energy = params.pop("energy", energy)
         if energy:
             energy_limits = HWR.beamline.energy.get_limits()
             energy = max(energy, energy_limits[0])
             energy = min(energy, energy_limits[1])
+        else:
+            energy = HWR.beamline.energy.get_value()
 
         if self.auto_acq_parameters[0].pop("energy", None):
             raise Warning(
@@ -2456,7 +2460,7 @@ class GphlWorkflow(TaskNode):
 
         # Set use_cell_for_processing default
         self.use_cell_for_processing = False
-        crystal_classes = params.get("crystal_classes")
+        crystal_classes = params.get("crystal_classes", ())
         if crystal_classes:
             self.crystal_classes  = tuple(crystal_classes)
         else:
@@ -2469,6 +2473,7 @@ class GphlWorkflow(TaskNode):
                     "use_cell_for_processing", False
                 )
 
+        # NB if value is None the current resolution value is used.
         self.aimed_resolution = params.pop("aimed_resolution", aimed_resolution)
 
         # Set attributes directly from params
