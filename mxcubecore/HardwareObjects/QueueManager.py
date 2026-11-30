@@ -222,25 +222,19 @@ class QueueManager(HardwareObject, QueueEntryContainer):
             # This part should not be here
             # But somehow exception from collect_failed is not caught here
             if entry.is_failed():
-                entry.ended_at = time.time()
-                entry.status = QUEUE_ENTRY_STATUS.FAILED
-                self.emit("queue_entry_execute_finished", (entry, "Failed"))
+                self._end_entry(entry, QUEUE_ENTRY_STATUS.FAILED, "Failed")
                 self.emit(
                     "statusMessage", ("status", "Queue execution failed", "error")
                 )
             else:
-                entry.ended_at = time.time()
-                entry.status = QUEUE_ENTRY_STATUS.SUCCESS
-                self.emit("queue_entry_execute_finished", (entry, "Successful"))
+                self._end_entry(entry, QUEUE_ENTRY_STATUS.SUCCESS, "Successful")
                 self.emit("statusMessage", ("status", "", "ready"))
         except base_queue_entry.QueueSkipEntryException as ex:
             self.log.warning(
                 "encountered Exception (continuing):\n%s" % ex.stack_trace or ex.message
             )
             # Queue entry, failed, skip.
-            entry.ended_at = time.time()
-            entry.status = QUEUE_ENTRY_STATUS.SKIPPED
-            self.emit("queue_entry_execute_finished", (entry, "Skipped"))
+            self._end_entry(entry, QUEUE_ENTRY_STATUS.SKIPPED, "Skipped")
         except base_queue_entry.QueueAbortedException as ex:
             # Queue entry was aborted in a controlled, way.
             # or in the exception case:
@@ -250,9 +244,7 @@ class QueueManager(HardwareObject, QueueEntryContainer):
             self.log.warning(
                 "encountered Exception (continuing):\n%s" % ex.stack_trace or ex.message
             )
-            entry.ended_at = time.time()
-            entry.status = QUEUE_ENTRY_STATUS.FAILED
-            self.emit("queue_entry_execute_finished", (entry, "Aborted"))
+            self._end_entry(entry, QUEUE_ENTRY_STATUS.FAILED, "Aborted")
             entry.post_execute()
             entry.handle_exception(ex)
             raise ex
@@ -260,12 +252,10 @@ class QueueManager(HardwareObject, QueueEntryContainer):
             self.log.warning(
                 "encountered Exception (continuing):\n%s" % ex.stack_trace or ex.message
             )
-            entry.ended_at = time.time()
-            entry.status = QUEUE_ENTRY_STATUS.FAILED
-            self.emit("queue_entry_execute_finished", (entry, "Failed"))
+            self._end_entry(entry, QUEUE_ENTRY_STATUS.FAILED, "Failed")
             self.emit("statusMessage", ("status", "Queue execution failed", "error"))
         except:
-            entry.ended_at = time.time()
+            self._end_entry(entry, QUEUE_ENTRY_STATUS.FAILED, "Failed")
             self.log.exception("")
             raise
         else:
@@ -275,6 +265,19 @@ class QueueManager(HardwareObject, QueueEntryContainer):
             self.set_current_entry(None)
             self._current_queue_entries.pop(self._current_queue_entries.index(entry))
 
+    def _end_entry(self, entry, status: int, msg: str) -> None:
+        """Set the end time and the final <status> of <entry>, and emit
+        queue_entry_execute_finished with <msg>. Does nothing if <entry> has
+        already ended in this run, e.g. when stop() ended it before the
+        execution was aborted.
+        """
+        if entry.ended_at is not None:
+            return
+
+        entry.ended_at = time.time()
+        entry.status = status
+        self.emit("queue_entry_execute_finished", (entry, msg))
+
     def stop(self) -> None:
         """
         Stops the queue execution.
@@ -283,10 +286,8 @@ class QueueManager(HardwareObject, QueueEntryContainer):
         """
         if self._queue_entry_list:
             for qe in self._current_queue_entries:
-                qe.status = QUEUE_ENTRY_STATUS.FAILED
-                qe.ended_at = time.time()
                 try:
-                    self.emit("queue_entry_execute_finished", (qe, "Aborted"))
+                    self._end_entry(qe, QUEUE_ENTRY_STATUS.FAILED, "Aborted")
                     qe.stop()
                     qe.post_execute()
                 except base_queue_entry.QueueAbortedException:
