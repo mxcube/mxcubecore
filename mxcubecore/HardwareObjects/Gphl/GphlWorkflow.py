@@ -1126,9 +1126,6 @@ class GphlWorkflow(HardwareObject):
         """Display collection strategy for user approval,
         and query parameters needed"""
 
-        data_model = self._queue_entry.get_data_model()
-        strategy_settings = data_model.strategy_settings
-
         # Number of decimals for rounding use_dose values
         use_dose_decimals = 4
         # Number of decimals for rounding exposure times
@@ -1137,6 +1134,10 @@ class GphlWorkflow(HardwareObject):
         data_model = self._queue_entry.get_data_model()
         initial_energy = HWR.beamline.energy.calculate_energy(
             data_model.wavelengths[0].wavelength
+        )
+        energy_tags = (
+            data_model.strategy_settings.get("beam_energy_tags")
+            or self.config.settings["default_beam_energy_tag"],
         )
 
         grouped_sweeps = []
@@ -1163,10 +1164,7 @@ class GphlWorkflow(HardwareObject):
                 }
             )
 
-        energy_tags = strategy_settings.get("beam_energy_tags") or (
-            self.config.settings["default_beam_energy_tag"],
-        )
-        # NBNB HACK - this needs to eb done properly
+        # NBNB HACK - this needs to be done properly
         # Used for determining whether to query wedge width
         is_interleaved = data_model.characterisation_done and (
             len(energy_tags) > 1 or inverse_beam
@@ -1612,8 +1610,9 @@ class GphlWorkflow(HardwareObject):
 
         sweeps = geometric_strategy.get_ordered_sweeps()
 
-        # Set strategy_length
+        # Set strategy_length and dose_correction_factor
         strategy_length = sum(sweep.width for sweep in sweeps)
+        gphl_workflow_model.strategy_length = strategy_length
         if (
             gphl_workflow_model.characterisation_done
             and gphl_workflow_model.strategy_options.get("variant") == "twotransmission"
@@ -1623,8 +1622,6 @@ class GphlWorkflow(HardwareObject):
             )
         else:
             gphl_workflow_model.dose_correction_factor = 1.0
-        gphl_workflow_model.strategy_length = strategy_length
-
 
         # Determine default_image_width
         reflecting_range_esd = geometric_strategy.reflectingRangeEsd
@@ -1651,110 +1648,15 @@ class GphlWorkflow(HardwareObject):
         else:
             # Should not happen, but if no allowed_widths ...
             default_image_width = 0.1
+        gphl_workflow_model.image_width = default_image_width
 
         # get parameters and initial transmission/use_dose
         if gphl_workflow_model.automation_mode:
-            # Get parameters and transmission/use_dose
-            if gphl_workflow_model.characterisation_done:
-                parameters = gphl_workflow_model.auto_acq_parameters[-1]
-            else:
-                parameters = gphl_workflow_model.auto_acq_parameters[0]
-            if "dose_budget" in parameters:
-                raise ValueError(
-                    "'dose_budget' parameter no longer supported. "
-                    "Use 'use_dose' or 'transmission' instead"
-                )
-            if (
-                parameters.get("init_spot_dir")
-                and not gphl_workflow_model.characterisation_done
-            ):
-                parameters.setdefault(
-                    "transmission", HWR.beamline.transmission.get_value()
-                )
-                if not (
-                    parameters.get("exposure_time") and parameters.get("image_width")
-                ):
-                    raise ValueError(
-                        "exposure_time and image_width must be set "
-                        "when init_spot_dir is set"
-                    )
-                new_dose = self.adjust_dose(parameters)["use_dose"]["value"]
-            else:
-                image_width = parameters.setdefault("image_width", default_image_width)
-                # NBNB TBD recomsider this call - parameters likely wrong for automation
-                maximum_dose = (
-                    gphl_workflow_model.calc_maximum_dose(
-                        image_width=image_width,
-                    )
-                    or 0
-                )
-                transmission = parameters.get("transmission")
-                if transmission:
-                    new_dose = maximum_dose * transmission / 100
-                elif maximum_dose:
-                    new_dose = parameters.get(
-                        "use_dose", gphl_workflow_model.recommended_dose_budget()
-                    )
-                    if gphl_workflow_model.characterisation_done:
-                        new_dose -= gphl_workflow_model.characterisation_dose
-                    elif wftype != "diffractcal":
-                        # This is characterisation
-                        new_dose *= gphl_workflow_model.characterisation_budget_fraction
-                    transmission = 100 * new_dose / maximum_dose
-                    if transmission > 100.0:
-                        transmission = 100.0
-                    elif transmission > self.TRANSMISSION_CUTOFF:
-                        transmission = 100
-                        new_dose = maximum_dose
-                    parameters["transmission"] = transmission
-
-                else:
-                    # We should not be here, but if we cannot calculate flux, ...
-                    new_dose = 0
-                    parameters["transmission"] = HWR.beamline.transmission.get_value()
+            parameters = self._get_automation_parameters()
         else:
-            # set gphl_workflow_model.transmission (initial value for interactive mode)
-            use_dose = gphl_workflow_model.recommended_dose_budget()
-            if gphl_workflow_model.characterisation_done:
-                use_dose -= gphl_workflow_model.characterisation_dose
-            elif wftype != "diffractcal":
-                # This is characterisation
-                use_dose *= gphl_workflow_model.characterisation_budget_fraction
-            # Need setting before query
-            gphl_workflow_model.image_width = default_image_width
-            maximum_dose = gphl_workflow_model.calc_maximum_dose()
-            if maximum_dose:
-                transmission = 100 * use_dose / maximum_dose
-            else:
-                transmission = HWR.beamline.transmission.get_value()
-            if transmission > self.TRANSMISSION_CUTOFF:
-                if gphl_workflow_model.characterisation_done or wftype == "diffractcal":
-                    # We are not in characterisation.
-                    # Try to reset exposure_time to get desired dose
-                    exposure_time = (
-                        gphl_workflow_model.exposure_time * transmission / 100
-                    )
-                    exposure_limits = HWR.beamline.detector.get_exposure_time_limits()
-                    if exposure_limits[1]:
-                        exposure_time = min(exposure_limits[1], exposure_time)
-                    if exposure_limits[0]:
-                        exposure_time = max(exposure_limits[0], exposure_time)
-                    gphl_workflow_model.exposure_time = exposure_time
-                transmission = 100
-            gphl_workflow_model.transmission = transmission
-
-            # Get modified parameters from UI and confirm acquisition
-            # Run before centring, as it also does confirm/abort
-            parameters = self.query_collection_strategy(geometric_strategy)
+            parameters = self._get_interactive_parameters(geometric_strategy)
             if parameters is StopIteration:
                 return StopIteration
-            user_modifiable = geometric_strategy.isUserModifiable
-            if user_modifiable:
-                # Query user for new rotationSetting and make it,
-                self.log.warning(
-                    "User modification of sweep settings not implemented. Ignored"
-                )
-            new_dose = parameters["use_dose"]
 
         # From here on same for manual and automation
         # First set current transmission and resolution values
@@ -1784,6 +1686,7 @@ class GphlWorkflow(HardwareObject):
         gphl_workflow_model.set_pre_acquisition_params(**parameters)
 
         # Update dose consumed to include dose (about to be) acquired.
+        new_dose = parameters.pop("use_dose", 0)
         if (
             gphl_workflow_model.characterisation_done
             or gphl_workflow_model.wftype == "diffractcal"
@@ -1992,6 +1895,142 @@ class GphlWorkflow(HardwareObject):
         # Return SampleCentred message
         sampleCentred = GphlMessages.SampleCentred(gphl_workflow_model)
         return sampleCentred
+
+    def _get_automation_parameters(self):
+        """Get acquisition parameters and dose for automation mode
+
+        Args:
+
+        Returns:
+            dict: acquisition parameters
+        """
+
+        # sets gphl_workflow_model. image_width, transmission; new_dose
+
+        gphl_workflow_model = self._queue_entry.get_data_model()
+        wftype = gphl_workflow_model.wftype
+
+        # Get parameters and transmission/use_dose
+        if gphl_workflow_model.characterisation_done:
+            parameters = gphl_workflow_model.auto_acq_parameters[-1]
+        else:
+            parameters = gphl_workflow_model.auto_acq_parameters[0]
+        if "dose_budget" in parameters:
+            raise ValueError(
+                "'dose_budget' parameter no longer supported. "
+                "Use 'use_dose' or 'transmission' instead"
+            )
+        if (
+            parameters.get("init_spot_dir")
+            and not gphl_workflow_model.characterisation_done
+        ):
+            parameters.setdefault(
+                "transmission", HWR.beamline.transmission.get_value()
+            )
+            if not (
+                parameters.get("exposure_time") and parameters.get("image_width")
+            ):
+                raise ValueError(
+                    "exposure_time and image_width must be set "
+                    "when init_spot_dir is set"
+                )
+            new_dose = self.adjust_dose(parameters)["use_dose"]["value"]
+        else:
+            image_width = parameters.setdefault(
+                "image_width", gphl_workflow_model.image_width
+            )
+            # NBNB TBD reconsider this call - parameters likely wrong for automation
+            maximum_dose = (
+                gphl_workflow_model.calc_maximum_dose(
+                    image_width=image_width,
+                )
+                or 0
+            )
+            transmission = parameters.get("transmission")
+            if transmission:
+                new_dose = maximum_dose * transmission / 100
+            elif maximum_dose:
+                new_dose = parameters.get(
+                    "use_dose", gphl_workflow_model.recommended_dose_budget()
+                )
+                if gphl_workflow_model.characterisation_done:
+                    new_dose -= gphl_workflow_model.characterisation_dose
+                elif wftype != "diffractcal":
+                    # This is characterisation
+                    new_dose *= gphl_workflow_model.characterisation_budget_fraction
+                transmission = 100 * new_dose / maximum_dose
+                if transmission > 100.0:
+                    transmission = 100.0
+                elif transmission > self.TRANSMISSION_CUTOFF:
+                    transmission = 100
+                    new_dose = maximum_dose
+                parameters["transmission"] = transmission
+
+            else:
+                # We should not be here, but if we cannot calculate flux, ...
+                new_dose = 0
+                parameters["transmission"] = HWR.beamline.transmission.get_value()
+            parameters["use_dose"] = new_dose
+        return parameters
+
+    def _get_interactive_parameters(self, geometric_strategy):
+        """Get acquisition parameters and dose for interactive (non-automated) mode
+
+        Sets initial values and queries the user for acquisition parameters
+
+        Args:
+            geometric_strategy (GphlMessages.GeometricStrategy): Geometric strategy
+
+        Returns:
+            dict: acquisition parameters
+            or StopIteration if the user aborted
+        """
+
+        # Sets gphl_workflow_model. exposure_time, image_width, transmission; new_dose
+
+        gphl_workflow_model = self._queue_entry.get_data_model()
+        wftype = gphl_workflow_model.wftype
+
+        # set gphl_workflow_model.transmission (initial value for interactive mode)
+        use_dose = gphl_workflow_model.recommended_dose_budget()
+        if gphl_workflow_model.characterisation_done:
+            use_dose -= gphl_workflow_model.characterisation_dose
+        elif wftype != "diffractcal":
+            # This is characterisation
+            use_dose *= gphl_workflow_model.characterisation_budget_fraction
+        maximum_dose = gphl_workflow_model.calc_maximum_dose()
+        if maximum_dose:
+            transmission = 100 * use_dose / maximum_dose
+        else:
+            transmission = HWR.beamline.transmission.get_value()
+        if transmission > self.TRANSMISSION_CUTOFF:
+            if gphl_workflow_model.characterisation_done or wftype == "diffractcal":
+                # We are not in characterisation.
+                # Try to reset exposure_time to get desired dose
+                exposure_time = (
+                    gphl_workflow_model.exposure_time * transmission / 100
+                )
+                exposure_limits = HWR.beamline.detector.get_exposure_time_limits()
+                if exposure_limits[1]:
+                    exposure_time = min(exposure_limits[1], exposure_time)
+                if exposure_limits[0]:
+                    exposure_time = max(exposure_limits[0], exposure_time)
+                gphl_workflow_model.exposure_time = exposure_time
+            transmission = 100
+        gphl_workflow_model.transmission = transmission
+
+        # Get modified parameters from UI and confirm acquisition
+        # Run before centring, as it also does confirm/abort
+        parameters = self.query_collection_strategy(geometric_strategy)
+        if parameters is StopIteration:
+            return StopIteration
+        user_modifiable = geometric_strategy.isUserModifiable
+        if user_modifiable:
+            # Query user for new rotationSetting and make it,
+            self.log.warning(
+                "User modification of sweep settings not implemented. Ignored"
+            )
+        return parameters
 
     def calculate_recentring(self, okp, ref_okp, ref_xyz):
         """Calculate predicted translation values using recen
