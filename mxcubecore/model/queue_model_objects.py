@@ -2413,15 +2413,6 @@ class GphlWorkflow(TaskNode):
                 aimed_resolution = getattr(plan, tag, plan.get(tag))
                 if val:
                     self.aimed_resolution = val
-                if self.automation_mode:
-                    tag = "exposureTime"
-                    val = getattr(plan, tag, plan.get(tag))
-                    if val:
-                        self.auto_acq_parameters[-1]["exposure_time"] = val
-                    tag = "oscillationRange"
-                    val = getattr(plan, tag, plan.get(tag))
-                    if val:
-                        self.auto_acq_parameters[-1]["image_width"] = val
             base_prefix = HWR.beamline.session.get_default_prefix(sample_model)
 
         # Override with params value
