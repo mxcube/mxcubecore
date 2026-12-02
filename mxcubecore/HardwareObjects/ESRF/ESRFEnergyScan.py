@@ -23,13 +23,44 @@ Example xml_ configuration:
 
 .. code-block:: xml
 
- <object class="ESRF.ESRFXRFSpectrum">
+ <object class="ESRF.ESRFEnergyScan">
    <object href="/bliss" role="controller"/>
-   <cfgfile>/users/blissadm/local/beamline_configuration/misc/15keV.cfg</cfgfile>
-   <default_integration_time>3</default_integration_time>
-   <default_energy_range>[2.0, 15]</default_energy_range>
-   <cfg_energies>[15]</cfg_energies>
+   <config_file>/users/blissadm/local/beamline_configuration/misc/EdgeScan.dat</config_file>
+   <offset_keV>0.0</offset_keV>
+   <theoritical_edge_threshold>0.03</theoritical_edge_threshold>
+   <elements>
+     <element>
+       <symbol>Mn</symbol>
+       <energy>K</energy>
+     </element>
+     ...
+     <element>
+       <symbol>U</symbol>
+       <energy>L</energy>
+     </element>
+   </elements>
  </object>
+
+.. code-block:: yaml
+
+ class: ESRF.ESRFEnergyScan.ESRFEnergyScan
+ configuration:
+   config_file: /users/blissadm/local/beamline_configuration/misc/EdgeScan.dat
+   offset_keV: 0.0
+   theoritical_edge_threshold: 0.03   # optional
+   element:
+    -
+      element:
+       - symbol: Mn
+         emergy: K
+    ...
+    -
+       element:
+       - symbol: U
+         emergy: L
+ objects:
+   controller: bliss.yaml   # optional
+
 """
 
 __copyright__ = """ Copyright © by the MXCuBE collaboration """
@@ -97,6 +128,11 @@ class GetStaticParameters:
 
 
 class ESRFEnergyScan(AbstractEnergyScan):
+    class HOConfig(AbstractEnergyScan.HOConfig):
+        offset_keV: float | None = None
+        theoritical_edge_threshold: float = 0.03
+        config_file: str
+
     def __init__(self, name):
         super().__init__(name)
         self.ctrl_hwobj = None
@@ -110,13 +146,11 @@ class ESRFEnergyScan(AbstractEnergyScan):
     def init(self):
         """Initialise the objects and the properties"""
         super().init()
-        # get either the controller object
-        self.ctrl_hwobj = self.get_object_by_role("controller")
-        # or control_proxy
+        # get either the control_proxy
         self.ctrl_proxy = getattr(HWR.beamline, "control_proxy", None)
-        # do not use the controller if proxy available
-        if self.ctrl_proxy:
-            self.ctrl_hwobj = None
+        # or the controller object if proxy not available
+        if not self.ctrl_proxy:
+            self.ctrl_hwobj = self.get_object_by_role("controller")
 
         self.ready_event = event.Event()
 
@@ -164,7 +198,7 @@ class ESRFEnergyScan(AbstractEnergyScan):
 
     def close_fast_shutter(self):
         fshut = HWR.beamline.diffractometer.fshutter
-        fshut.set_value(fshut.VALUES.CLOSE)
+        fshut.set_value(fshut.VALUES.CLOSED)
 
     def open_fast_shutter(self):
         fshut = HWR.beamline.diffractometer.fshutter
