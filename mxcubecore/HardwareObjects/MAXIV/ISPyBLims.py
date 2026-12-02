@@ -93,3 +93,6 @@ class ISPyBLims(UserTypeISPyBLims):
 
     def xrf_spectrum_results_url(self, spectrum_id: int) -> str:
         return self._rest_client.get_xrf_graph_url(spectrum_id)
+
+    def store_data_collection_group(self, mx_collection):
+        return self.adapter.store_data_collection_group(mx_collection)
