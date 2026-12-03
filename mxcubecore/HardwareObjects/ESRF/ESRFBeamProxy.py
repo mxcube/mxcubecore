@@ -376,7 +376,9 @@ class ESRFBeamProxy(AbstractBeam):
             ``True`` if beam present, ``False`` otherwise
         """
         if self._beam_check_obj:
-            future = self._beam_check_obj.call("is_beam", env_object=self.actuator_name)
+            future = self._beam_check_obj.call(
+                "is_beam", env_object=self._monitorbeam_obj.actuator_name
+            )
             return future.get()
         return True
 
@@ -395,7 +397,9 @@ class ESRFBeamProxy(AbstractBeam):
             try:
                 if self._monitorbeam_obj.get_value().value:
                     self._beam_check_obj.call(
-                        "wait_for_beam", timeout=timeout, env_object=self.actuator_name
+                        "wait_for_beam",
+                        timeout=timeout,
+                        env_object=self._monitorbeam_obj.actuator_name,
                     ).get()
             except AttributeError:
                 self.log.exception("")
