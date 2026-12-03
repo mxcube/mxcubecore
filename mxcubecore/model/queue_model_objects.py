@@ -2338,7 +2338,12 @@ class GphlWorkflow(TaskNode):
 
         """
 
+        # import statements here so that file is valid also if GPhL code not present
         from mxcubecore.HardwareObjects.Gphl import GphlMessages
+        from mxcubecore.HardwareObjects.Gphl.GphlWorkflow import (
+            clean_url,
+            validate_url,
+        )
 
         # handle test-from-file
         if self.automation_mode == "TEST_FROM_FILE":
@@ -2417,7 +2422,7 @@ class GphlWorkflow(TaskNode):
                 aimed_resolution = getattr(plan, tag, plan.get(tag))
                 if val:
                     self.aimed_resolution = val
-            base_prefix = HWR.beamline.session.get_default_prefix(sample_model)
+        base_prefix = HWR.beamline.session.get_default_prefix(sample_model)
 
         # Override with params value
         energy = params.pop("energy", energy)
@@ -2493,10 +2498,18 @@ class GphlWorkflow(TaskNode):
             value = params.get(tag)
             if value:
                 setattr(self, tag, value)
+
         # Clean and validate reference_reflection_files
-        reffiles = params.get("reference_reflection_files", ())
+        reffiles = []
+        for line in params.get("reference_reflection_files", ()):
+            url = clean_url(line)
+            if url:
+                if validate_url(url):
+                    reffiles.append(url)
+                else:
+                    raise ValueError("Invalid url string: %s" % url)
         if reffiles:
-            self.reference_reflection_files = list(reffiles)
+            self.reference_reflection_files = reffiles
 
         if "automation_mode" in params:
             self.automation_mode = params["automation_mode"]
