@@ -1962,13 +1962,10 @@ class GphlWorkflow(HardwareObject):
                     "use_dose": new_dose,
                 }
                 outdict = self.adjust_transmission(pars)
-                parameters["transmission"] = outdict["transmission"]["value"]
-                dd1 = outdict.get("exposure_time")
-                if dd1:
-                    parameters["exposure_time"] = dd1["value"]
-                dd1 = outdict.get("use_dose")
-                if dd1:
-                    new_dose = dd1["value"]
+                for tag in ("transmission", "exposure_time", "use_dose"):
+                    val = outdict.get(tag, {}).get("value")
+                    if val is not None:
+                        parameters[tag] = val
             else:
                 # We should not be here, but if we cannot calculate flux, ...
                 new_dose = 0
