@@ -429,6 +429,11 @@ class QueueManager(HardwareObject, QueueEntryContainer):
 
         model, entry = self.get_entry(node_id)
 
+        if model is None or entry is None:
+            # No longer in the queue (e.g. a deleted diffraction plan
+            # collection still referenced by its characterisation)
+            return False, False, False, None
+
         enabled = model.is_enabled()
         curr_entry = self.get_current_entry()
         running = self.is_executing() and (
