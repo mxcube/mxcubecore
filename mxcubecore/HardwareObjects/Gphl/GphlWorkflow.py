@@ -866,28 +866,22 @@ class GphlWorkflow(HardwareObject):
         if text:
             reffiles = []
             for line in text.splitlines():
-                line = line.strip()
-                if line:
-                    if line.startswith("/"):
-                        line = "file:" + line
-                    if validate_url(line):
-                        reffiles.append(line)
+                url = clean_url(line)
+                if url:
+                    if validate_url(url):
+                        reffiles.append(url)
                     else:
-                        raise ValueError("Invalid url string: %s" % line)
+                        raise ValueError("Invalid url string: %s" % url)
             if reffiles:
                 params["reference_reflection_files"] = reffiles
 
         # Validate and convert processing_macro_url
-        text = params.pop("processing_macro_url", "")
-        if text:
-            line = text.strip()
-            if line:
-                if line.startswith("/"):
-                    line = "file:" + line
-                if validate_url(line):
-                    params["processing_macro_url"] = line
-                else:
-                    raise ValueError("Invalid url string: %s" % line)
+        url = clean_url(params.pop("processing_macro_url", ""))
+        if url:
+            if validate_url(url):
+                params["processing_macro_url"] = url
+            else:
+                raise ValueError("Invalid url string: %s" % url)
         return params
 
     def pre_execute(self, queue_entry):
@@ -3299,7 +3293,12 @@ class GphlWorkflow(HardwareObject):
         result = {
             "reffiles": {
                 "invalidated": bool(
-                    value and not all(validate_url(txt) for txt in value.splitlines())
+                    value
+                    and not all(
+                        validate_url(clean_url(txt))
+                        for txt in value.splitlines()
+                        if txt.strip()
+                    )
                 )
             }
         }
@@ -3310,7 +3309,7 @@ class GphlWorkflow(HardwareObject):
         if value:
             result = {
                 "processing_macro_url": {
-                    "invalidated": value and not validate_url(value)
+                    "invalidated": value and not validate_url(clean_url(value))
                 },
                 "processing_macro": {"value": SPECIFY_URL},
             }
@@ -3426,6 +3425,21 @@ class GphlWorkflow(HardwareObject):
             return math.degrees(result) - margin
         else:
             return None
+
+
+def clean_url(value: str) -> str:
+    """Clean url string: strip whitespace and prepend 'file:' to bare absolute paths
+
+    Args:
+        value: url string or file path
+
+    Returns:
+        Cleaned string (empty string if value contains only whitespace)
+    """
+    value = value.strip()
+    if value.startswith("/"):
+        value = "file:" + value
+    return value
 
 
 def validate_url(value: str) -> bool:
