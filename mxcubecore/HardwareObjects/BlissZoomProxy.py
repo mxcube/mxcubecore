@@ -21,7 +21,7 @@
 """Configure pixel/mm, light level and other parameters (if needed) for every
 zoom level. The zoom motor is a bliss motor, but we use it as an NState.
 
-Example xml configuration:
+Example configuration:
 
 .. code-block:: xml
 
@@ -39,6 +39,20 @@ Example xml configuration:
    ...
    </zoom_config>
  </object>
+
+.. code-block:: yaml
+
+ class: BlissZoomProxy.BlissZoomProxy
+ configuration:
+    actuator_name: Zoom
+    username: Zoom
+    zoom_config:
+    - name: LEVEL1
+      pixels_per_mm_x: 354
+      pixels_per_mm_y: 354
+      position: 1
+      light_level: 0.26   # optional
+    ...
 """
 
 __copyright__ = """ Copyright © by the MXCuBE collaboration """
@@ -56,6 +70,8 @@ class BlissZoomProxy(BlissNStateProxy):
     def init(self):
         super().init()
         cfg = self.get_property("zoom_config")
+        if not isinstance(cfg, list):
+            cfg = [cfg]
         for _cfg in cfg:
             self.zoom_config[_cfg.pop("name")] = _cfg
         self.get_calibration()
@@ -98,3 +114,14 @@ class BlissZoomProxy(BlissNStateProxy):
         level = self.zoom_config[value.name].get("light_level")
         if level:
             self.set_light_level(level)
+
+    def get_value_extend(self) -> tuple:
+        """Get value of the zoom with extended parameters.
+        Returns:
+            tuple:
+              (Enum): zoom level
+              (tuple): pixel/mm (x,y)
+        """
+        lvl = self.get_value()
+        pixel_mm = self.get_calibration()
+        return lvl, pixel_mm
