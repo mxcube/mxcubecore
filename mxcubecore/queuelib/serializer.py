@@ -175,6 +175,10 @@ class QueueSerializer:
 
         node, entry = HWR.beamline.queue_manager.get_entry(node_id)
 
+        if node is None or entry is None:
+            # The node is not in the queue
+            return False, UNCOLLECTED
+
         enabled = node.is_enabled()
         curr_entry = HWR.beamline.queue_manager.get_current_entry()
         running = HWR.beamline.queue_manager.is_executing() and (
@@ -456,6 +460,11 @@ class QueueSerializer:
             for col in collections:
                 t = self._handle_dc_node(sample_node, col)
                 t.isDiffractionPlan = True
+                # The plan's collections stay referenced after the user
+                # deleted them from the queue but its not in the queue, set
+                # queueID to -1
+                if HWR.beamline.queue_model.get_node(col._node_id) is not col:
+                    t.queueID = -1
                 tasks.append(t)
             return tasks[-1].queueID if tasks else -1, tasks
         return -1, []
