@@ -2088,8 +2088,11 @@ class GphlWorkflow(TaskNode):
 
     def set_from_dict(self, params_dict):
         for dict_item in params_dict.items():
-            if hasattr(self, dict_item[0]):
-                setattr(self, dict_item[0], dict_item[1])
+            setattr(self, dict_item[0], dict_item[1])
+            # if hasattr(self, dict_item[0]):
+            #     setattr(self, dict_item[0], dict_item[1])
+            # else:
+            #     print ('@~@~ WARNING no GPhL QMO attribute: %s' % dict_item[1])
 
     def set_pre_strategy_params(
         self,
@@ -2494,7 +2497,7 @@ class GphlWorkflow(TaskNode):
             self.automation_mode = params["automation_mode"]
 
         # Set automation switches and basic acquisition parameters
-        if new_acq_params[0].get("init_spot_dir"):
+        if params.get("init_spot_dir"):
             # Characterisation is pre-acquired
             if not self.automation_mode:
                 raise ValueError("init_spot_dir setting only valid in automation mode")

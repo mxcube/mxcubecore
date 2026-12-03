@@ -1939,10 +1939,12 @@ class GphlWorkflow(HardwareObject):
             image_width = parameters.setdefault(
                 "image_width", gphl_workflow_model.image_width
             )
-            # NBNB TBD reconsider this call - parameters likely wrong for automation
+            exposure_time = parameters.setdefault(
+                "exposure_time", gphl_workflow_model.exposure_time
+            )
             maximum_dose = (
                 gphl_workflow_model.calc_maximum_dose(
-                    image_width=image_width,
+                    exposure_time=exposure_time, image_width=image_width,
                 )
                 or 0
             )
@@ -1958,19 +1960,26 @@ class GphlWorkflow(HardwareObject):
                 elif wftype != "diffractcal":
                     # This is characterisation
                     new_dose *= gphl_workflow_model.characterisation_budget_fraction
-                transmission = 100 * new_dose / maximum_dose
-                if transmission > 100.0:
-                    transmission = 100.0
-                elif transmission > self.TRANSMISSION_CUTOFF:
-                    transmission = 100
-                    new_dose = maximum_dose
-                parameters["transmission"] = transmission
 
+                pars = {
+                    "exposure_time": exposure_time,
+                    "image_width": image_width,
+                    "repetition_count": parameters.get("repetition_count", 1),
+                    "use_dose": new_dose,
+                }
+                outdict = self.adjust_transmission(pars)
+                parameters["transmission"] = outdict["transmission"]["value"]
+                dd1 = outdict.get("exposure_time")
+                if dd1:
+                    parameters["exposure_time"] = dd1["value"]
+                dd1 = outdict.get("use_dose")
+                if dd1:
+                    new_dose = dd1["value"]
             else:
                 # We should not be here, but if we cannot calculate flux, ...
                 new_dose = 0
                 parameters["transmission"] = HWR.beamline.transmission.get_value()
-            parameters["use_dose"] = new_dose
+        parameters["use_dose"] = new_dose
         return parameters
 
     def _get_interactive_parameters(self, geometric_strategy):
@@ -2436,10 +2445,7 @@ class GphlWorkflow(HardwareObject):
             # NB resets detector_setting
             params = data_model.auto_acq_parameters[-1]
             if "resolution" not in params:
-                params["resolution"] = (
-                    data_model.aimed_resolution
-                    or HWR.beamline.get_default_acquisition_parameters().resolution
-                )
+                params["resolution"] = HWR.beamline.resolution.get_value()
 
             # select indexing solution and set space_group, crystal_classes
             header, soldict, select_row = self.parse_indexing_solution(choose_lattice)
