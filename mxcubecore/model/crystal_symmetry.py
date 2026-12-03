@@ -992,7 +992,8 @@ SPACEGROUP_DATA = [
 ]
 SPACEGROUP_MAP = OrderedDict((info.name, info) for info in SPACEGROUP_DATA)
 for tpl in SPACEGROUP_DATA:
-    # Done this way so that first elements in map are on item per spacegroup
+    # Done this way so that first elements in map are one item per spacegroup
+    SPACEGROUP_MAP[tpl.number] = tpl
     for tag in tpl.synonyms:
         SPACEGROUP_MAP[tag] = tpl
 
