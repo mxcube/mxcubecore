@@ -22,7 +22,6 @@ with what get_json_schema() actually generates from the live Pydantic
 models - if a model change isn't matched by regenerating the checked-in
 file, this test catches the drift instead of a third-party client."""
 
-import json
 from pathlib import Path
 
 from mxcubecore.queuelib.constants import QUEUE_FORMAT_VERSION
