@@ -2052,6 +2052,9 @@ class GphlWorkflow(TaskNode):
         for tag in (
             "automation_mode",
             "init_spot_dir",
+            "decay_limit",
+            "characterisation_budget_fraction",
+            "maximum_dose_budget",
             "exposure_time",
             "image_width",
             "strategy_length",
@@ -2068,6 +2071,7 @@ class GphlWorkflow(TaskNode):
             "initial_strategy",
             "strategy_variant",
             "strategy_options",
+            "reference_reflection_files",
         ):
             summary[tag] = getattr(self, tag)
         summary["wavelengths"] = tuple(x.wavelength for x in self.wavelengths)
@@ -2379,6 +2383,9 @@ class GphlWorkflow(TaskNode):
         new_acq_params = params.pop("auto_acq_parameters", [{}])
         ll1[0].update(new_acq_params[0])
         ll1[-1].update(new_acq_params[-1])
+        for dd1 in ll1:
+            if "use_dose" in dd1:
+                raise ValueError("Automation parameter 'use_dose' is not supported")
 
         strategy_variant = params.get("strategy_variant")
         if strategy_variant:
@@ -2498,6 +2505,12 @@ class GphlWorkflow(TaskNode):
             value = params.get(tag)
             if value:
                 setattr(self, tag, value)
+
+        # Set forced total dose budget for automation, overriding budget determination
+        forced_dose_budget = params.get("forced_dose_budget")
+        if forced_dose_budget is not None:
+            for dd1 in self.auto_acq_parameters:
+                dd1["total_dose"] = forced_dose_budget
 
         # Clean and validate reference_reflection_files
         reffiles = []
