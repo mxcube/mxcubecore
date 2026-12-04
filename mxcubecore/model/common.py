@@ -14,7 +14,7 @@ class CommonCollectionParamters(BaseModel):
 class PathParameters(BaseModel):
     prefix: str
     subdir: str
-    experiment_name: Optional[str]
+    experiment_name: Optional[str] = ""
 
     model_config = ConfigDict(extra="ignore")
 
