@@ -61,6 +61,7 @@ class ScanMockup(HardwareObject):
             "mockupscan",
             "MOCK SCAN",
             "diode",
+            receiver=self.get_property("receiver", "mockupscan"),
             axis_labels=["time", "counts"],
             data_type=DataType.FLOAT,
             data_dim=PlotDim.ONE_D,
@@ -88,6 +89,7 @@ class ScanMockup(HardwareObject):
             points += 1
 
         HWR.beamline.data_publisher.stop("mockupscan")
+        self._task = None
 
     def start(self):
         """
@@ -100,5 +102,7 @@ class ScanMockup(HardwareObject):
         """
         Stop scan
         """
-        self._task.kill()
-        self._task = None
+        if self._task:
+            self._task.kill()
+            HWR.beamline.data_publisher.stop("mockupscan")
+            self._task = None

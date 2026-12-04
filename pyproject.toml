@@ -51,6 +51,7 @@ dependencies = [
     "mxcube-video-streamer>=1.11.0,<2.0.0",
     "defusedxml==0.7.1",
     "paho-mqtt>=2.1.0,<3.0.0",
+    "redis>=4.6.0,<8.0.0",
 ]
 
 [project.optional-dependencies]

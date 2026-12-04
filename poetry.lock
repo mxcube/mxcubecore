@@ -5200,4 +5200,4 @@ pyicat-plus = ["pyicat-plus"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.15"
-content-hash = "c26acfa82c888124515350b419e46cb6e0c2f838aab9c5488ce09e70045cd0f7"
+content-hash = "256360dbb12ba6f9864e5c1b8440b13d1859b74bbe10f9369d7f2926da87cf4e"
