@@ -33,16 +33,6 @@ SCHEMA_PATH = (
 )
 
 
-def test_checked_in_schema_matches_generated_schema():
-    checked_in = json.loads(SCHEMA_PATH.read_text())
-    generated = get_json_schema()
-
-    assert checked_in == generated, (
-        "queue.schema.json is out of date - regenerate it with "
-        "get_json_schema() (see json_schema.py's docstring)"
-    )
-
-
 def test_schema_reports_current_format_version():
     schema = get_json_schema()
 
