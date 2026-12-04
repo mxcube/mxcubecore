@@ -582,7 +582,7 @@ class GphlWorkflow(HardwareObject):
             "default": resolution,
             "minimum": reslimits[0],
             "maximum": reslimits[1],
-            "readOnly": read_only
+            "readOnly": read_only,
         }
         fields["strategy"] = {
             "title": "Strategy",
@@ -1918,12 +1918,8 @@ class GphlWorkflow(HardwareObject):
             parameters.get("init_spot_dir")
             and not gphl_workflow_model.characterisation_done
         ):
-            parameters.setdefault(
-                "transmission", HWR.beamline.transmission.get_value()
-            )
-            if not (
-                parameters.get("exposure_time") and parameters.get("image_width")
-            ):
+            parameters.setdefault("transmission", HWR.beamline.transmission.get_value())
+            if not (parameters.get("exposure_time") and parameters.get("image_width")):
                 raise ValueError(
                     "exposure_time and image_width must be set "
                     "when init_spot_dir is set"
@@ -1938,7 +1934,8 @@ class GphlWorkflow(HardwareObject):
             )
             maximum_dose = (
                 gphl_workflow_model.calc_maximum_dose(
-                    exposure_time=exposure_time, image_width=image_width,
+                    exposure_time=exposure_time,
+                    image_width=image_width,
                 )
                 or 0
             )
@@ -2007,9 +2004,7 @@ class GphlWorkflow(HardwareObject):
             if gphl_workflow_model.characterisation_done or wftype == "diffractcal":
                 # We are not in characterisation.
                 # Try to reset exposure_time to get desired dose
-                exposure_time = (
-                    gphl_workflow_model.exposure_time * transmission / 100
-                )
+                exposure_time = gphl_workflow_model.exposure_time * transmission / 100
                 exposure_limits = HWR.beamline.detector.get_exposure_time_limits()
                 if exposure_limits[1]:
                     exposure_time = min(exposure_limits[1], exposure_time)

@@ -2078,7 +2078,9 @@ class GphlWorkflow(TaskNode):
         summary["resolution"] = self.detector_setting.resolution
         summary["orgxy"] = self.detector_setting.orgxy
         if not summary.get("strategy_variant"):
-            summary["strategy_variant"] = self.strategy_options.get("variant", "not set")
+            summary["strategy_variant"] = self.strategy_options.get(
+                "variant", "not set"
+            )
         summary["orientation_count"] = len(self.goniostat_translations)
         summary["characterisation_dose"] = self.characterisation_dose
         summary["dose_per_repetition"] = self.acquisition_dose
@@ -2104,7 +2106,7 @@ class GphlWorkflow(TaskNode):
         crystal_classes=(),
         cell_parameters=(),
         resolution=None,
-        energy:float=None,
+        energy: float = None,
         strategy="",
         strategy_options=None,
         init_spot_dir=None,
@@ -2331,8 +2333,8 @@ class GphlWorkflow(TaskNode):
         if skip_collection:
             self.skip_collection = True
 
-    def init_from_task_data(self, params: dict, sample_model: Sample|None = None):
-        """ Initialise model contents using a task parameter dictionary
+    def init_from_task_data(self, params: dict, sample_model: Sample | None = None):
+        """Initialise model contents using a task parameter dictionary
 
         Args:
             params: Parameter dictionary, values overeride SAmple parameters
@@ -2469,7 +2471,7 @@ class GphlWorkflow(TaskNode):
         self.use_cell_for_processing = False
         crystal_classes = params.get("crystal_classes", ())
         if crystal_classes:
-            self.crystal_classes  = tuple(crystal_classes)
+            self.crystal_classes = tuple(crystal_classes)
         else:
             space_group = params.get("space_group", space_group)
             if space_group:
@@ -2543,9 +2545,7 @@ class GphlWorkflow(TaskNode):
             self.transmission = HWR.beamline.transmission.get_value()
 
         # Path template and prefixes
-        base_prefix = self.path_template.base_prefix = params.get(
-            "prefix", base_prefix
-        )
+        base_prefix = self.path_template.base_prefix = params.get("prefix", base_prefix)
         if base_prefix is None:
             raise ValueError("File prefix must be set for GPhL workflow")
         self.set_name(base_prefix)
