@@ -1947,7 +1947,7 @@ class GphlWorkflow(HardwareObject):
                 new_dose = maximum_dose * transmission / 100
             elif maximum_dose:
                 new_dose = parameters.get(
-                    "use_dose", gphl_workflow_model.recommended_dose_budget()
+                    "total_dose", gphl_workflow_model.recommended_dose_budget()
                 )
                 if gphl_workflow_model.characterisation_done:
                     new_dose -= gphl_workflow_model.characterisation_dose
