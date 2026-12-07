@@ -1129,10 +1129,11 @@ class GphlWorkflow(HardwareObject):
         initial_energy = HWR.beamline.energy.calculate_energy(
             data_model.wavelengths[0].wavelength
         )
-        energy_tags = (
-            data_model.strategy_settings.get("beam_energy_tags")
-            or self.config.settings["default_beam_energy_tag"]
-        )
+        energy_tags = data_model.strategy_settings.get("beam_energy_tags")
+        if energy_tags:
+            energy_tags = tuple(energy_tags)
+        else:
+            energy_tags = (self.config.settings["default_beam_energy_tag"],)
 
         grouped_sweeps = []
         last = {}
