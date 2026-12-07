@@ -19,14 +19,18 @@
 #  along with MXCuBE.  If not, see <http://www.gnu.org/licenses/>.
 
 """FlexHCD Linux Java implementation of sample changer.
-Example xml file:
-<object class = "EMBLFlexHCD">
-  <username>Sample Changer</username>
-  <exporter_address>lid231flex1:9001</exporter_address>
-  <object role="controller" href="/bliss"/>
-  <puck_configuration>["SC3", "UNI", "SC3", "UNI", "UNI", "UNI", "UNI", "UNI"]<
-/puck_configuration>
-</object>
+Example configuration:
+
+.. code-block:: yaml
+
+ class:
+ configuration: EMBLFlexHCD.EMBLFlexHCD
+   exporter_address: pcflex:9001
+   puck_configuration: ["SC3", "UNI", "SC3", "UNI", "UNI", "UNI", "UNI", "UNI"]
+   username: Sample Changer
+ objects:
+   controller: bliss.yaml   # optional
+
 """
 
 import base64
@@ -140,10 +144,20 @@ class Cell(Container):
 
 
 class EMBLFlexHCD(SampleChanger):
+    class HOConfig(SampleChanger.HOConfig):
+        exporter_address: str | None = None
+        tango_device: str | None = None
+        # puck type (SC3, UNI) for each cell
+        puck_configuration: list | str = ["UNI"] * 8
+
     __TYPE__ = "Flex Sample Changer"
 
     def __init__(self, *args, **kwargs):
-        super(EMBLFlexHCD, self).__init__(self.__TYPE__, True, *args, **kwargs)
+        super().__init__(self.__TYPE__, True, *args, **kwargs)
+        self.ctrl_proxy = None
+        self.ctrl_hwobj = None
+        self.robot = None
+        self.exporter_addr = None
 
     def init(self):
         _pucks = ["UNI", "UNI", "UNI", "UNI", "UNI", "UNI", "UNI", "UNI"]
@@ -170,7 +184,14 @@ class EMBLFlexHCD(SampleChanger):
             "State",
         )
 
-        self.controller = self.get_object_by_role("controller")
+        # get the control_proxy
+        proxy = getattr(HWR.beamline, "control_proxy", None)
+        if proxy:
+            self.ctrl_proxy = proxy.session
+        else:
+            # or the controller
+            self.ctrl_hwobj = self.get_object_by_role("controller")
+
         self.prepareLoad = self.get_command_object("moveToLoadingPosition")
         self.timeout = 3
         self.gripper_types = {
@@ -183,7 +204,7 @@ class EMBLFlexHCD(SampleChanger):
         }
 
         SampleChanger.init(self)
-        # self._set_state(SampleChangerState.Disabled)
+
         self._update_selection()
         self.state = self._read_state()
 
@@ -236,15 +257,36 @@ class EMBLFlexHCD(SampleChanger):
 
     @task
     def prepare_load(self):
-        if self.controller:
-            self.controller.hutch_actions(enter=True, hutch_trigger=True)
+        if self.ctrl_proxy:
+            future = self.ctrl_proxy.call(
+                "hutch_actions",
+                enter=True,
+                hutch_trigger=True,
+                emit_stdout=True,
+            )
+            future.subscribe_stdout(HWR.beamline.control_proxy.log_func)
+            try:
+                future.get()
+            except Exception as _ex:
+                self.log.error(f"Cannot prepare for loading: {_ex}")
+        elif self.ctrl_hwobj:
+            self.ctrl_hwobj.hutch_actions(enter=True, hutch_trigger=True)
         else:
             self.prepareLoad()
 
     @task
     def _prepare_centring_task(self):
-        if self.controller:
-            self.controller.hutch_actions(enter=False, sc_loading=True)
+        if self.ctrl_proxy:
+            future = self.ctrl_proxy.call(
+                "hutch_actions",
+                enter=False,
+                sc_loading=True,
+                emit_stdout=True,
+            )
+            future.subscribe_stdout(HWR.beamline.control_proxy.log_func)
+            future.get()
+        elif self.ctrl_hwobj:
+            self.ctrl_hwobj.hutch_actions(enter=False, sc_loading=True)
         else:
             gevent.sleep(2)
             self.get_command_object("unlockMinidiffMotors")(wait=True)
@@ -532,6 +574,10 @@ class EMBLFlexHCD(SampleChanger):
             logging.getLogger("user_level_log").warning(msg)
         self._wait_ready(600)
 
+        # Check for the cryostream temperature to avoid loosing the crystal
+        # DN 17/11/2026
+        HWR.beamline.cryo.wait_temperature()
+
         # Start loading
         load_task = gevent.spawn(
             self._execute_cmd_exporter,
@@ -625,10 +671,6 @@ class EMBLFlexHCD(SampleChanger):
 
         if loaded_sample == (-1, -1, -1):
             self._reset_loaded_sample()
-
-            if self.controller:
-                self.controller.hutch_actions(release_interlock=True)
-
             return True
 
         return False

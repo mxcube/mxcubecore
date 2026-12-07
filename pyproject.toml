@@ -1,6 +1,6 @@
 [project]
 name = "mxcubecore"
-version = "2.176.0"
+version = "2.181.0"
 license = "LGPL-3.0-or-later"
 description = "Core libraries for the MXCuBE application"
 authors = [
@@ -51,6 +51,7 @@ dependencies = [
     "mxcube-video-streamer>=1.11.0,<2.0.0",
     "defusedxml==0.7.1",
     "paho-mqtt>=2.1.0,<3.0.0",
+    "redis>=4.6.0,<8.0.0",
 ]
 
 [project.optional-dependencies]

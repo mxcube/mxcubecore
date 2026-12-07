@@ -207,6 +207,7 @@ class BeamlineActions(HardwareObject):
                     _cls = self._get_command_object_class(command["command"])
                 except Exception:
                     self.log.exception(f"failed to load annotated action {action}")
+                    continue
                 else:
                     fname = camel_to_snake(_cls.__name__)
                     _cls_inst = _cls(self, fname.replace("_", " ").title(), fname)

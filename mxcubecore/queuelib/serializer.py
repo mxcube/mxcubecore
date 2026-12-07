@@ -113,6 +113,11 @@ class QueueSerializer:
             if isinstance(n, qmo.Sample):
                 result.append(self._build_sample_node(n))
 
+            # Checked before DataCollection, as tasks defined by a pydantic
+            # DATA_MODEL (for instance SSX) often subclass DataCollection
+            elif isinstance(n, qmo.TaskNode) and getattr(n, "task_data", None):
+                result.append(self._handle_task_node(sample_node, n))
+
             elif isinstance(n, qmo.Characterisation):
                 result.append(self._handle_char_node(sample_node, n))
 
@@ -135,9 +140,6 @@ class QueueSerializer:
                 n, "interleave_num_images", 0
             ):
                 result.append(self._handle_interleaved_node(sample_node, n))
-
-            elif isinstance(n, qmo.TaskNode) and getattr(n, "task_data", None):
-                result.append(self._handle_task_node(sample_node, n))
 
             else:
                 result.extend(self._queue_to_dict_rec(n))
@@ -427,11 +429,14 @@ class QueueSerializer:
         }
         pt = node.acquisitions[0].path_template
         parameters["path"] = pt.directory
+        # As collected (the prefix may come from a template)
+        parameters["prefix"] = pt.get_prefix()
+        parameters["run_number"] = pt.run_number
         parameters["subdir"] = os.path.join(
             *parameters["path"].split(HWR.beamline.session.raw_data_folder_name)[1:]
         ).lstrip("/")
         parameters["fileName"] = pt.get_image_file_name().replace(
-            "%" + ("%sd" % str(pt.precision)), int(pt.precision) * "#"
+            "%" + ("0%sd" % str(pt.precision)), int(pt.precision) * "#"
         )
         parameters["fullPath"] = os.path.join(
             parameters["path"], parameters["fileName"]

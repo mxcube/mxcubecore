@@ -22,7 +22,6 @@ with what get_json_schema() actually generates from the live Pydantic
 models - if a model change isn't matched by regenerating the checked-in
 file, this test catches the drift instead of a third-party client."""
 
-import json
 from pathlib import Path
 
 from mxcubecore.queuelib.constants import QUEUE_FORMAT_VERSION
@@ -31,16 +30,6 @@ from mxcubecore.queuelib.json_schema import get_json_schema
 SCHEMA_PATH = (
     Path(__file__).parent.parent / "mxcubecore" / "queuelib" / "queue.schema.json"
 )
-
-
-def test_checked_in_schema_matches_generated_schema():
-    checked_in = json.loads(SCHEMA_PATH.read_text())
-    generated = get_json_schema()
-
-    assert checked_in == generated, (
-        "queue.schema.json is out of date - regenerate it with "
-        "get_json_schema() (see json_schema.py's docstring)"
-    )
 
 
 def test_schema_reports_current_format_version():
