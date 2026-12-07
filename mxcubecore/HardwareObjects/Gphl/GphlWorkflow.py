@@ -532,7 +532,7 @@ class GphlWorkflow(HardwareObject):
             "type": "number",
             "default": data_model.crystal_thickness or 0,
             "minimum": 0,
-            "readOnly": True,
+            "readOnly": False,
         }
         fields["use_cell_for_processing"] = {
             "title": "Use for indexing",
@@ -1324,7 +1324,7 @@ class GphlWorkflow(HardwareObject):
             "title": dose_label,
             "type": "number",
             "default": use_dose_start,
-            "minimum": 0.000001,
+            "minimum": 0.0,
             "readOnly": use_dose_frozen,
         }
         # NB Transmission is in % in UI, but in 0-1 in workflow
@@ -2472,7 +2472,7 @@ class GphlWorkflow(HardwareObject):
 
         data_model.set_pre_strategy_params(**params)
         distance = data_model.detector_setting.axisSettings["Distance"]
-        HWR.beamline.detector.distance.set_value(distance, timeout=30)
+        HWR.beamline.detector.distance.set_value(distance, timeout=50)
         return GphlMessages.SelectedLattice(data_model, solution=indexing_solution)
 
     def parse_indexing_solution(self, choose_lattice):
