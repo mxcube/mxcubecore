@@ -52,7 +52,7 @@ class MotorMockup(ActuatorMockup, AbstractMotor):
     SPECIFIC_STATES = MotorStates
 
     def __init__(self, name):
-        AbstractMotor.__init__(self, name)
+        super().__init__(name)
         self._wrap_range = None
 
     def init(self):
