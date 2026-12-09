@@ -94,6 +94,8 @@ class TaskPrerequisite(str, Enum):
     # This is used for the case when no shape is selected and we want to
     # create a 2D point in the place where context menu was opened.
     NO_SHAPE_2D = "no_shape_2d"
+    # enable task batch submission from sample list
+    SAMPLE_LIST = "sample_list"
 
 
 class BaseMXModel(BaseModel):
