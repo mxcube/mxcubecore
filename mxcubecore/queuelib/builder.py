@@ -25,6 +25,8 @@ client task data.
 import itertools
 import os
 
+from pydantic import BaseModel
+
 from mxcubecore import HardwareRepository as HWR
 from mxcubecore import queue_entry as qe
 from mxcubecore.model import queue_model_enumerables as qme
@@ -333,15 +335,8 @@ class QueueBuilder:
         params = task_data["parameters"]
         self.apply_template(params, sample_model, model.path_template)
 
-        # params include only path_template-related parametes and strategy_name
-        model.init_from_task_data(sample_model, params)
-
-        # # NBNB
-        # # These two calls seems to be needed by the Global phasing workflows
-        # # Adding them resolves the current conflict
-        # # NBNB CHECK REMOVAL
-        # model.set_pre_strategy_params(**params)
-        # model.set_pre_acquisition_params(**params)
+        # params include only path_template-related parameters and strategy_name
+        model.init_from_task_data(params, sample_model)
 
         model.set_enabled(task_data["checked"])
         entry.set_enabled(task_data["checked"])
@@ -900,5 +895,19 @@ class QueueBuilder:
             self.set_dc_params(model, entry, data, sample_model)
         elif data["type"] == "Characterisation":
             self.set_char_params(model, entry, data, sample_model)
+        elif getattr(model, "task_data", None) is not None:
+            self.set_task_data_params(model, data["parameters"])
 
         return model
+
+    @staticmethod
+    def set_task_data_params(model, params: dict) -> None:
+        """Update the parameter groups of a task defined by a DATA_MODEL."""
+        task_data = model.task_data
+        groups = {}
+        for name in type(task_data).model_fields:
+            value = getattr(task_data, name)
+            if isinstance(value, BaseModel):
+                value = type(value).model_validate({**value.model_dump(), **params})
+            groups[name] = value
+        model._task_data = type(task_data)(**groups)

@@ -70,6 +70,11 @@ QtMcaAdvancedFitReport.qt = MagicMock()
 class ESRFXRFSpectrum(AbstractXRFSpectrum):
     """ESRF implementation of the XRF spectrum procedure"""
 
+    class HOConfig(AbstractXRFSpectrum.HOConfig):
+        cfgfile: str = "/users/blissadm/local/beamline_configuration/misc/15keV.cfg"
+        default_energy_range: list | str = [2.0, 15.0]
+        cfg_energies: list | str = [7, 9, 12, 15]
+
     def __init__(self, name):
         super().__init__(name)
         self.cfgfile = None
@@ -83,13 +88,15 @@ class ESRFXRFSpectrum(AbstractXRFSpectrum):
     def init(self):
         """Initialise the objects and the properties"""
         super().init()
-        # get either controller
-        self.ctrl_hwobj = self.get_object_by_role("controller")
-        # or control_proxy
+
+        # get either the control_proxy
         proxy = getattr(HWR.beamline, "control_proxy", None)
         if proxy:
             self.ctrl_proxy = proxy.session
-            self.ctrl_hwobj = None
+        else:
+            # or the bliss controller
+            self.ctrl_hwobj = self.get_object_by_role("controller")
+
         self.cfgfile = self.get_property(
             "cfgfile",
             "/users/blissadm/local/beamline_configuration/misc/15keV.cfg",
