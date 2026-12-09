@@ -280,6 +280,10 @@ class BaseQueueEntry(QueueEntryContainer):
         self.set_view(view, view_set_queue_entry)
         self._checked_for_exec = False
         self.status = QUEUE_ENTRY_STATUS.NOT_EXECUTED
+        # Set by the QueueManager on each run: whether this entry ended, and
+        # whether it times its data model (shared models are timed once)
+        self._ended = False
+        self._owns_timing = False
         self.type_str = ""
         self._data_model.lims_session_id = HWR.beamline.session.session_id
 

@@ -196,22 +196,31 @@ class QueueManager(HardwareObject, QueueEntryContainer):
         if not entry.is_enabled() or self._is_stopped:
             return
 
+        # The start and end time are kept on the data model, which several
+        # entries can share, mostly for characterisation.
+        model = entry.get_data_model()
+        entry._owns_timing = not any(
+            qe.get_data_model() is model for qe in self._current_queue_entries
+        )
+        entry._ended = False
+
         # Listeners read the state of the entry back, so set it before emitting
         self.set_current_entry(entry)
         self._current_queue_entries.append(entry)
         entry.status = QUEUE_ENTRY_STATUS.RUNNING
-        entry.started_at, entry.ended_at = time.time(), None
+        if entry._owns_timing:
+            entry.started_at, entry.ended_at = time.time(), None
         self.emit("queue_entry_execute_started", (entry,))
 
         logging.getLogger("queue_exec").info("Executing: " + str(entry))
 
-        if self.is_paused():
-            logging.getLogger("user_level_log").info("Queue paused, waiting ...")
-            entry.get_view().setText(1, "Queue paused, waiting")
-
-        self.wait_for_pause_event()
-
         try:
+            if self.is_paused():
+                logging.getLogger("user_level_log").info("Queue paused, waiting ...")
+                entry.get_view().setText(1, "Queue paused, waiting")
+
+            self.wait_for_pause_event()
+
             # Procedure to be done before main implementation
             # of task.
             entry.pre_execute()
@@ -266,15 +275,17 @@ class QueueManager(HardwareObject, QueueEntryContainer):
             self._current_queue_entries.pop(self._current_queue_entries.index(entry))
 
     def _end_entry(self, entry, status: int, msg: str) -> None:
-        """Set the end time and the final <status> of <entry>, and emit
-        queue_entry_execute_finished with <msg>. Does nothing if <entry> has
-        already ended in this run, e.g. when stop() ended it before the
-        execution was aborted.
+        """Set the final <status> of <entry>, and the end time of its data
+        model if <entry> timed it, and emit queue_entry_execute_finished with
+        <msg>. Does nothing if <entry> has already ended in this run, e.g.
+        when stop() ended it before the execution was aborted.
         """
-        if entry.ended_at is not None:
+        if entry._ended:
             return
 
-        entry.ended_at = time.time()
+        entry._ended = True
+        if entry._owns_timing:
+            entry.ended_at = time.time()
         entry.status = status
         self.emit("queue_entry_execute_finished", (entry, msg))
 
@@ -294,6 +305,7 @@ class QueueManager(HardwareObject, QueueEntryContainer):
                     self.log.exception("")
                 except Exception:
                     self.log.exception("")
+
         if self._root_task:
             self._root_task.kill(block=False)
 
