@@ -65,6 +65,8 @@ class TaskNode(object):
         self._number = 0
         self._executed = False
         self._running = False
+        self.started_at = None
+        self.ended_at = None
         self._parent = None
         self._names = {}
         self._enabled = True
