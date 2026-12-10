@@ -13,6 +13,7 @@ from enum import Enum
 
 import gevent
 
+from mxcubecore import HardwareRepository as HWR
 from mxcubecore.HardwareObjects.abstract.AbstractNState import (
     AbstractNState,
     BaseValueEnum,
@@ -22,12 +23,9 @@ from mxcubecore.HardwareObjects.abstract.AbstractNState import (
 class MicrodiffZoomMockup(AbstractNState):
     """MicrodiffZoomMockup class"""
 
-    def __init__(self, name):
-        AbstractNState.__init__(self, name)
-
     def init(self):
         """Initialize the zoom"""
-        AbstractNState.init(self)
+        super().init()
 
         self.initialise_values()
         _len = len(self.VALUES) - 1
@@ -73,7 +71,7 @@ class MicrodiffZoomMockup(AbstractNState):
 
     def _set_value(self, value):
         """Overridden from AbstractActuator"""
-        gevent.spawn(self._set_zoom, value)
+        self._set_zoom(value)
 
     def get_value(self):
         """Overridden from AbstractActuator"""
@@ -88,3 +86,14 @@ class MicrodiffZoomMockup(AbstractNState):
             "ValueEnum",
             dict(values, **{item.name: item.value for item in BaseValueEnum}),
         )
+
+    def get_value_extend(self) -> tuple:
+        """Get value of the zoom with extended parameters.
+        Returns:
+            tuple:
+              (Enum): zoom level
+              (tuple): pixel/mm (x,y)
+        """
+        lvl = self.get_value()
+        pixel_mm = HWR.beamline.diffractometer.get_pixels_per_mm()
+        return lvl, pixel_mm

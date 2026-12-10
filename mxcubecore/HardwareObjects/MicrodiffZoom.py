@@ -34,6 +34,7 @@ EL6": 6}</values>
 
 from enum import Enum
 
+from mxcubecore import HardwareRepository as HWR
 from mxcubecore.HardwareObjects.ExporterNState import ExporterNState
 
 __copyright__ = """ Copyright © 2020 by the MXCuBE collaboration """
@@ -115,3 +116,14 @@ class MicrodiffZoom(ExporterNState):
             _high = 10
 
         return _low, _high
+
+    def get_value_extend(self) -> tuple:
+        """Get value of the zoom with extended parameters.
+        Returns:
+            tuple:
+              (Enum): zoom level
+              (tuple): pixel/mm (x,y)
+        """
+        lvl = self.get_value()
+        pixel_mm = HWR.beamline.diffractometer.get_pixels_per_mm()
+        return lvl, pixel_mm
