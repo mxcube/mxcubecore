@@ -1431,9 +1431,9 @@ class GphlWorkflow(HardwareObject):
             if indx:
                 # Put default at top
                 del modes[indx]
-                modes.insert(indx, default_recentring_mode)
+                modes.insert(0, default_recentring_mode)
                 default_label = labels.pop(indx)
-                labels.insert(indx, default_label)
+                labels.insert(0, default_label)
         else:
             default_recentring_mode = "sweep"
         default_label = labels[modes.index(default_recentring_mode)]
