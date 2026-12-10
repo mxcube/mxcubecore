@@ -53,6 +53,18 @@ class _ISARA(Device):
     def _message(self):
         return "test message"
 
+    @attribute(name="Tool", dtype=str)
+    def _tool(self):
+        return "DoubleGripper"
+
+    @attribute(name="PuckNumberOnDiff", dtype=int)
+    def _puck_number_on_diff(self):
+        return 0
+
+    @attribute(name="SampleNumberOnDiff", dtype=int)
+    def _sample_number_on_diff(self):
+        return 0
+
     @command(dtype_out=str)
     def PowerOn(self):
         self._check_remote_mode()
@@ -207,7 +219,7 @@ def test_power_off(isara_maint: ISARAMaint):
 
     def power_is_off(callback_args):
         data, _ = callback_args
-        state, _ = data
+        _, state, _ = data
 
         return state["PowerOn"]
 
@@ -252,7 +264,7 @@ def test_change_positions(isara_maint: ISARAMaint):
 
     def get_state(callback_args):
         data, _ = callback_args
-        state, _ = data
+        _, state, _ = data
 
         return state
 
