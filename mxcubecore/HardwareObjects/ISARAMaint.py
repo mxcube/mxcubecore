@@ -96,6 +96,10 @@ class ISARAMaint(HardwareObject):
         self.isara_dev = DeviceProxy(tangoname)
         self._setup_attribute_polling(tangoname)
 
+    @property
+    def position_name(self):
+        return self._position_name
+
     def _get_polling(self):
         """
         get polling frequency to use for device attribute poller
@@ -186,7 +190,7 @@ class ISARAMaint(HardwareObject):
     def _emit_global_state_changed(self):
         self.emit(
             "globalStateChanged",
-            (self._commands_state, self._message),
+            self.get_global_state(),
         )
 
     def _toggle_power(self, power_on: bool):
@@ -234,7 +238,14 @@ class ISARAMaint(HardwareObject):
             raise Exception(f"ISARA MAINT: unexpected command '{cmd_name}'")
 
     def get_global_state(self):
-        return {"glob_state": "dummy"}, self._commands_state, self._message
+        isara = self.isara_dev
+        on_diff = f"puck:{isara.pucknumberondiff} pin:{isara.samplenumberondiff}"
+        global_state = {
+            "tool": isara.tool,
+            "sample": on_diff,
+            "position": self._position_name,
+        }
+        return global_state, self._commands_state, self._message
 
     def get_cmd_info(self):
         return [
