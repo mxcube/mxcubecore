@@ -2217,7 +2217,9 @@ class GphlWorkflow(TaskNode):
             )
 
         maximum_chi = settings["maximum_chi"]
-        maximum_chi_from_limits = HWR.beamline.gphl_workflow.derive_maximum_chi()
+        maximum_chi_from_limits = HWR.beamline.gphl_workflow.derive_maximum_chi(
+            HWR.beamline.diffractometer.kappa.get_limits()
+        )
         if maximum_chi_from_limits:
             maximum_chi = min(maximum_chi, maximum_chi_from_limits)
         self.strategy_options = {
