@@ -530,6 +530,7 @@ class QueueModel(HardwareObject):
             new_node.grid = node.grid
 
         new_node.set_executed(False)
+        new_node.started_at = new_node.ended_at = None
 
         return new_node
 

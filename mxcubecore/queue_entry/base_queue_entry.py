@@ -285,6 +285,22 @@ class BaseQueueEntry(QueueEntryContainer):
         self.type_str = ""
         self._data_model.lims_session_id = HWR.beamline.session.session_id
 
+    @property
+    def started_at(self) -> float | None:
+        return self._data_model.started_at
+
+    @started_at.setter
+    def started_at(self, value: float | None) -> None:
+        self._data_model.started_at = value
+
+    @property
+    def ended_at(self) -> float | None:
+        return self._data_model.ended_at
+
+    @ended_at.setter
+    def ended_at(self, value: float | None) -> None:
+        self._data_model.ended_at = value
+
     def is_failed(self):
         """Returns True if failed"""
         return self.status == QUEUE_ENTRY_STATUS.FAILED

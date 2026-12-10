@@ -103,6 +103,13 @@ class QueueSerializer:
             tasks=self._queue_to_dict_rec(n),
         )
 
+    def _update_timing(self, model: QueueNodeModel, node) -> QueueNodeModel:
+        """Copy the start and end time of the last run of <node> onto <model>."""
+        model.startedAt = node.started_at
+        model.endedAt = node.ended_at
+
+        return model
+
     def _queue_to_dict_rec(self, node) -> list[QueueNodeModel]:
         result = []
         node_list = node if isinstance(node, list) else node.get_children()
@@ -111,38 +118,41 @@ class QueueSerializer:
             sample_node = n.get_sample_node() if hasattr(n, "get_sample_node") else None
 
             if isinstance(n, qmo.Sample):
-                result.append(self._build_sample_node(n))
+                model = self._build_sample_node(n)
 
             # Checked before DataCollection, as tasks defined by a pydantic
             # DATA_MODEL (for instance SSX) often subclass DataCollection
             elif isinstance(n, qmo.TaskNode) and getattr(n, "task_data", None):
-                result.append(self._handle_task_node(sample_node, n))
+                model = self._handle_task_node(sample_node, n)
 
             elif isinstance(n, qmo.Characterisation):
-                result.append(self._handle_char_node(sample_node, n))
+                model = self._handle_char_node(sample_node, n)
 
             elif isinstance(n, qmo.DataCollection):
-                result.append(self._handle_dc_node(sample_node, n))
+                model = self._handle_dc_node(sample_node, n)
 
             elif isinstance(n, qmo.Workflow):
-                result.append(self._handle_wf_node(sample_node, n))
+                model = self._handle_wf_node(sample_node, n)
 
             elif isinstance(n, qmo.GphlWorkflow):
-                result.append(self._handle_gphl_node(sample_node, n))
+                model = self._handle_gphl_node(sample_node, n)
 
             elif isinstance(n, qmo.XRFSpectrum):
-                result.append(self._handle_xrf_node(sample_node, n))
+                model = self._handle_xrf_node(sample_node, n)
 
             elif isinstance(n, qmo.EnergyScan):
-                result.append(self._handle_energy_node(sample_node, n))
+                model = self._handle_energy_node(sample_node, n)
 
             elif isinstance(n, qmo.TaskGroup) and getattr(
                 n, "interleave_num_images", 0
             ):
-                result.append(self._handle_interleaved_node(sample_node, n))
+                model = self._handle_interleaved_node(sample_node, n)
 
             else:
                 result.extend(self._queue_to_dict_rec(n))
+                continue
+
+            result.append(self._update_timing(model, n))
 
         return result
 
