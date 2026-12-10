@@ -361,6 +361,15 @@ class GphlWorkflow(HardwareObject):
                 ii1 : ii1 + 3
             ]
 
+        # Update maximum_chi if second axis (kappa) has limits
+        gonio_axis_limits = instrument_data.get("gonio_axis_limits")
+        if gonio_axis_limits:
+            kappa_limits = gonio_axis_limits[2:4]
+            new_maximum_chi = self.determine_maximum_chi(kappa_limits)
+            if new_maximum_chi is not None:
+                maximum_chi = self.config.settings.get("maximum_chi", new_maximum_chi)
+                self.config.settings["maximum_chi"] = min(maximum_chi, new_maximum_chi)
+
         # Move beamstop settings to top level
         ll0 = instrument_data.get("beamstop_param_names")
         ll1 = instrument_data.get("beamstop_param_vals")
@@ -3393,7 +3402,7 @@ class GphlWorkflow(HardwareObject):
                     result["dose_budget"] = {"highlight": "OK"}
         return result
 
-    def derive_maximum_chi(self) -> float | None:
+    def derive_maximum_chi(self, kappa_limits: tuple[float|None, float|None]) -> float | None:
         """Give maximum chi value (in degrees) derived from kappa motor limits
         and rotation axis directions"""
         margin = 0.1  # safety margin in degrees, to avoid overrunning kappa limit
@@ -3407,9 +3416,8 @@ class GphlWorkflow(HardwareObject):
             kappa_axis /= numpy.linalg.norm(kappa_axis)
             cos_alpha = omega_axis.dot(kappa_axis)
             result = 2 * math.acos(cos_alpha)
-            kappa_limits = HWR.beamline.diffractometer.kappa.get_limits()
             if None not in kappa_limits:
-                kappa_max = max(kappa_limits)
+                kappa_max = max(*kappa_limits)
                 if kappa_max and kappa_max < 180:
                     kappa_max = math.radians(kappa_max)
                     result = math.acos(
