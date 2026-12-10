@@ -77,13 +77,14 @@ class AbstractFlux(AbstractActuator):
     )
 
     def get_average_flux_density(self, transmission=None):
-        """Get average flux density over the beam area in photons / mm^2
+        """Get average flux density over the beam area in photons/s/mm^2
         for a given transmission setting
         Args:
             transmission (float): Target transmission [%]
                                   (defaults to current value)
         Returns:
-            (float): (photons / mm^2) - average flux density over beam area.
+            (float): (photons/s/mm^2) - average flux density over beam area,
+                     None if unknown.
         """
         beam_size = HWR.beamline.beam.get_beam_size()
         flux = self.get_value()
