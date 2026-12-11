@@ -92,6 +92,7 @@ class ActuatorMockup(AbstractActuator.AbstractActuator):
         if self.read_only:
             raise ValueError("Attempt to set value for read-only Actuator")
         if self.validate_value(value):
+            self._kill_move_task()
             self.update_state(self.STATES.BUSY)
             if timeout or timeout is None:
                 with gevent.Timeout(
@@ -107,9 +108,14 @@ class ActuatorMockup(AbstractActuator.AbstractActuator):
 
     def abort(self):
         """Immediately halt movement. By default self.stop = self.abort"""
+        self._kill_move_task()
+        self.update_state(self.STATES.READY)
+
+    def _kill_move_task(self):
+        """Kill the move started by a non-blocking set_value, if any."""
         if self.__move_task is not None:
             self.__move_task.kill()
-        self.update_state(self.STATES.READY)
+            self.__move_task = None
 
     def _callback(self, move_task):
         value = move_task.get()

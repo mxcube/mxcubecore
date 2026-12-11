@@ -65,8 +65,9 @@ class DiffractometerMockup(AbstractDiffractometer):
         self.current_constraint = DiffractometerConstraint.RELEASE
         self.update_state(HardwareObjectState.READY)
         for mot in self.motors_hwobj_dict.values():
-            mot.set_value(random.uniform(0.0, 8.8))
-        self.omega.set_value(random.uniform(0, 359.9))
+            if mot is not self.omega:
+                mot.update_value(random.uniform(0.0, 8.8))
+        self.omega.update_value(random.uniform(0, 359.9))
 
     def abort(self):
         self.update_state(HardwareObjectState.READY)
