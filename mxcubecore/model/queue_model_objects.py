@@ -2081,6 +2081,9 @@ class GphlWorkflow(TaskNode):
             summary["strategy_variant"] = self.strategy_options.get(
                 "variant", "not set"
             )
+        summary["detector_distance"] = self.detector_setting.axisSettings.get(
+            "Distance"
+        )
         summary["orientation_count"] = len(self.goniostat_translations)
         summary["characterisation_dose"] = self.characterisation_dose
         summary["dose_per_repetition"] = self.acquisition_dose
@@ -2217,7 +2220,9 @@ class GphlWorkflow(TaskNode):
             )
 
         maximum_chi = settings["maximum_chi"]
-        maximum_chi_from_limits = HWR.beamline.gphl_workflow.derive_maximum_chi()
+        maximum_chi_from_limits = HWR.beamline.gphl_workflow.derive_maximum_chi(
+            HWR.beamline.diffractometer.kappa.get_limits()
+        )
         if maximum_chi_from_limits:
             maximum_chi = min(maximum_chi, maximum_chi_from_limits)
         self.strategy_options = {
@@ -2361,7 +2366,6 @@ class GphlWorkflow(TaskNode):
             elif os.path.isfile(fname):
                 with open(fname, "r", encoding="utf-8") as fp0:
                     task = yaml.load(fp0)["task"]
-                    print(task)
                     params.update(task["parameters"])
             else:
                 raise ValueError(
@@ -2388,6 +2392,10 @@ class GphlWorkflow(TaskNode):
         for dd1 in ll1:
             if "use_dose" in dd1:
                 raise ValueError("Automation parameter 'use_dose' is not supported")
+        # Set default centring_mode
+        ll1[-1].setdefault(
+            "recentring_mode", settings.get("default_recentring_mode", "sweep")
+        )
 
         strategy_variant = params.get("strategy_variant")
         if strategy_variant:

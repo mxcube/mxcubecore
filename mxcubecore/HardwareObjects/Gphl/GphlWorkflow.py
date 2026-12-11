@@ -122,7 +122,8 @@ RECENTRING_MODES = OrderedDict(
         ("Re-centre when orientation changes", "sweep"),
         ("Re-centre at the start of each wedge", "scan"),
         ("Re-centre all before acquisition start", "start"),
-        ("No manual re-centring, rely on automatic recentring", "none"),
+        ("No manual re-centring, rely on calculated recentring", "calc"),
+        ("No re-centring, use position as-is", "none"),
     )
 )
 # Lattice to point groups,
@@ -360,6 +361,15 @@ class GphlWorkflow(HardwareObject):
             self.translation_axes[tag] = instrument_data["gonio_centring_axis_dirs"][
                 ii1 : ii1 + 3
             ]
+
+        # Update maximum_chi if second axis (kappa) has limits
+        gonio_axis_limits = instrument_data.get("gonio_axis_limits")
+        if gonio_axis_limits:
+            kappa_limits = gonio_axis_limits[2:4]
+            new_maximum_chi = self.derive_maximum_chi(kappa_limits)
+            if new_maximum_chi is not None:
+                maximum_chi = self.config.settings.get("maximum_chi", new_maximum_chi)
+                self.config.settings["maximum_chi"] = min(maximum_chi, new_maximum_chi)
 
         # Move beamstop settings to top level
         ll0 = instrument_data.get("beamstop_param_names")
@@ -1408,6 +1418,7 @@ class GphlWorkflow(HardwareObject):
         use_modes = ["sweep"]
         if len(grouped_sweeps) > 1:
             use_modes.append("start")
+            use_modes.append("calc")
             use_modes.append("none")
         if is_interleaved:
             use_modes.append("scan")
@@ -1420,9 +1431,9 @@ class GphlWorkflow(HardwareObject):
             if indx:
                 # Put default at top
                 del modes[indx]
-                modes.insert(indx, default_recentring_mode)
+                modes.insert(0, default_recentring_mode)
                 default_label = labels.pop(indx)
-                labels.insert(indx, default_label)
+                labels.insert(0, default_label)
         else:
             default_recentring_mode = "sweep"
         default_label = labels[modes.index(default_recentring_mode)]
@@ -1799,7 +1810,7 @@ class GphlWorkflow(HardwareObject):
                 goniostatTranslations.append(translation)
 
             else:
-                if recentring_mode == "none":
+                if recentring_mode == "calc":
                     if has_recentring_file:
                         # NB  if no recentring  but  MiniKappaCorrection this still OK
                         translation = GphlMessages.GoniostatTranslation(
@@ -1807,7 +1818,7 @@ class GphlWorkflow(HardwareObject):
                         )
                         goniostatTranslations.append(translation)
                     self._latest_translation_id = None
-                else:
+                elif recentring_mode != "none":
                     if has_recentring_file:
                         settings.update(translation_settings)
                     q_e = self.enqueue_sample_centring(motor_settings=settings)
@@ -2317,7 +2328,7 @@ class GphlWorkflow(HardwareObject):
                     abs(orientation[ind] - last_orientation[ind]) for ind in range(2)
                 )
             last_orientation = orientation
-            if not sweeps or recentring_mode in ("start", "none"):
+            if not sweeps or recentring_mode in ("start", "none", "calc"):
                 # First sweep (previously centred), or necessary centrings already done
                 # Collect using precalculated or stored centring position
                 acq_parameters.centred_position = queue_model_objects.CentredPosition(
@@ -3393,7 +3404,9 @@ class GphlWorkflow(HardwareObject):
                     result["dose_budget"] = {"highlight": "OK"}
         return result
 
-    def derive_maximum_chi(self) -> float | None:
+    def derive_maximum_chi(
+        self, kappa_limits: tuple[float | None, float | None]
+    ) -> float | None:
         """Give maximum chi value (in degrees) derived from kappa motor limits
         and rotation axis directions"""
         margin = 0.1  # safety margin in degrees, to avoid overrunning kappa limit
@@ -3407,9 +3420,8 @@ class GphlWorkflow(HardwareObject):
             kappa_axis /= numpy.linalg.norm(kappa_axis)
             cos_alpha = omega_axis.dot(kappa_axis)
             result = 2 * math.acos(cos_alpha)
-            kappa_limits = HWR.beamline.diffractometer.kappa.get_limits()
             if None not in kappa_limits:
-                kappa_max = max(kappa_limits)
+                kappa_max = max(*kappa_limits)
                 if kappa_max and kappa_max < 180:
                     kappa_max = math.radians(kappa_max)
                     result = math.acos(
