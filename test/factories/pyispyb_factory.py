@@ -1,5 +1,7 @@
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from mxcubecore.HardwareObjects.abstract.AbstractCollect import BeamlineConfig
 from mxcubecore.model.lims_session import Proposal, Session
 
 
@@ -134,17 +136,14 @@ def sample_response():
 
 def default_data_collection():
     return {
-        "dataCollectionId": 1,
-        "dataCollectionGroupId": 99,
-        "strategySubWedgeOrigId": None,
+        "collectionn_id": 1,
+        "group_id": 99,
+        "screening_sub_wedge_id": None,
         "detectorId": None,
-        "blSubSampleId": None,
-        "startPositionId": 9,
-        "endPositionId": None,
-        "dataCollectionNumber": 1,
+        "fileinfo": {"run_number": 1},
         "startTime": "2015-01-20T16:17:13",
         "endTime": "2015-01-20T16:17:13",
-        "runStatus": "failed",
+        "status": "failed",
         "sessionId": 123,
     }
 
@@ -159,13 +158,32 @@ def default_detector():
     }
 
 
-def default_bl_config():
-    return {
-        "detector_manufacturer": "ExampleManufacturer",
-        "detector_model": "ExampleModel",
-        "detector_binning_mode": "1x1",
-        "detector_type": "PixelDetector",
-    }
+@dataclass
+class Undulator:
+    type: str
+
+
+def default_bl_config() -> BeamlineConfig:
+    return BeamlineConfig(
+        "Max IV",
+        "directory/prefix",
+        "0.005",
+        "0.00005",
+        "hdf",
+        "PixelDetector",
+        "ExampleManufacturer",
+        "ExampleModel",
+        "7.5e-05",
+        "7.5e-05",
+        "1x1",
+        [Undulator("u29"), Undulator("ivu21")],
+        "Compound Refractive Lenses (CRLs)",
+        "Si(111)",
+        "6.5",
+        "104",
+        "0.99",
+        "input/files/server",
+    )
 
 
 def default_energy_scan():
