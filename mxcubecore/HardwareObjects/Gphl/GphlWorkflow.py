@@ -3405,7 +3405,7 @@ class GphlWorkflow(HardwareObject):
         return result
 
     def derive_maximum_chi(
-        self, kappa_limits: tuple[float| None, float| None]
+        self, kappa_limits: tuple[float | None, float | None]
     ) -> float | None:
         """Give maximum chi value (in degrees) derived from kappa motor limits
         and rotation axis directions"""
