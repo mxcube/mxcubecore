@@ -2081,6 +2081,9 @@ class GphlWorkflow(TaskNode):
             summary["strategy_variant"] = self.strategy_options.get(
                 "variant", "not set"
             )
+        summary["detector_distance"] = self.detector_setting.axisSettings.get(
+            "Distance"
+        )
         summary["orientation_count"] = len(self.goniostat_translations)
         summary["characterisation_dose"] = self.characterisation_dose
         summary["dose_per_repetition"] = self.acquisition_dose
