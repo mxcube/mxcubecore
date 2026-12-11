@@ -2394,8 +2394,7 @@ class GphlWorkflow(TaskNode):
                 raise ValueError("Automation parameter 'use_dose' is not supported")
         # Set default centring_mode
         ll1[-1].setdefault(
-            "recentring_mode",
-            settings.get("default_recentring_mode", "sweep")
+            "recentring_mode", settings.get("default_recentring_mode", "sweep")
         )
 
         strategy_variant = params.get("strategy_variant")

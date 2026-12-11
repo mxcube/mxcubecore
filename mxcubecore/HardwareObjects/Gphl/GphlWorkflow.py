@@ -3404,7 +3404,9 @@ class GphlWorkflow(HardwareObject):
                     result["dose_budget"] = {"highlight": "OK"}
         return result
 
-    def derive_maximum_chi(self, kappa_limits: tuple[float|None, float|None]) -> float | None:
+    def derive_maximum_chi(
+        self, kappa_limits: tuple[float| None, float| None]
+    ) -> float | None:
         """Give maximum chi value (in degrees) derived from kappa motor limits
         and rotation axis directions"""
         margin = 0.1  # safety margin in degrees, to avoid overrunning kappa limit
