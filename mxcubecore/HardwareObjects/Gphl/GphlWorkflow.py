@@ -366,7 +366,7 @@ class GphlWorkflow(HardwareObject):
         gonio_axis_limits = instrument_data.get("gonio_axis_limits")
         if gonio_axis_limits:
             kappa_limits = gonio_axis_limits[2:4]
-            new_maximum_chi = self.determine_maximum_chi(kappa_limits)
+            new_maximum_chi = self.derive_maximum_chi(kappa_limits)
             if new_maximum_chi is not None:
                 maximum_chi = self.config.settings.get("maximum_chi", new_maximum_chi)
                 self.config.settings["maximum_chi"] = min(maximum_chi, new_maximum_chi)
@@ -1818,7 +1818,7 @@ class GphlWorkflow(HardwareObject):
                         )
                         goniostatTranslations.append(translation)
                     self._latest_translation_id = None
-                elif reflecting_range_esd != "none":
+                elif recentring_mode != "none":
                     if has_recentring_file:
                         settings.update(translation_settings)
                     q_e = self.enqueue_sample_centring(motor_settings=settings)

@@ -2363,7 +2363,6 @@ class GphlWorkflow(TaskNode):
             elif os.path.isfile(fname):
                 with open(fname, "r", encoding="utf-8") as fp0:
                     task = yaml.load(fp0)["task"]
-                    print(task)
                     params.update(task["parameters"])
             else:
                 raise ValueError(
@@ -2390,6 +2389,11 @@ class GphlWorkflow(TaskNode):
         for dd1 in ll1:
             if "use_dose" in dd1:
                 raise ValueError("Automation parameter 'use_dose' is not supported")
+        # Set default centring_mode
+        ll1[-1].setdefault(
+            "recentring_mode",
+            settings.get("default_recentring_mode", "sweep")
+        )
 
         strategy_variant = params.get("strategy_variant")
         if strategy_variant:
