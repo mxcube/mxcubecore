@@ -19,6 +19,7 @@
 #  along with MXCuBE. If not, see <http://www.gnu.org/licenses/>.
 """Transmission with bliss"""
 
+from mxcubecore import HardwareRepository as HWR
 from mxcubecore.HardwareObjects.abstract.AbstractTransmission import (
     AbstractTransmission,
 )
@@ -30,18 +31,27 @@ __license__ = "LGPLv3+"
 class Transmission(AbstractTransmission):
     """Transmission class"""
 
+    class HOConfig(AbstractTransmission.HOConfig):
+        module_name: str | None = None
+
     unit = "%"
 
     def __init__(self, name):
-        super(Transmission, self).__init__(name)
+        super().__init__(name)
         self._transmission = None
+        self.ctrl_proxy = None
 
     def init(self):
         """Initialise from the config"""
-        super(Transmission, self).init()
-        module_name = self.get_property("module_name")
-        ctrl = self.get_object_by_role("controller")
-        self._transmission = getattr(ctrl, module_name)
+        super().init()
+
+        proxy = getattr(HWR.beamline, "control_proxy", None)
+        if proxy:
+            self.ctrl_proxy = proxy.session
+        else:
+            module_name = self.get_property("module_name")
+            ctrl = self.get_object_by_role("controller")
+            self._transmission = getattr(ctrl, module_name)
 
     def _set_value(self, value):
         """Set the transmission.
@@ -49,7 +59,14 @@ class Transmission(AbstractTransmission):
             value(float): Transmission [%]
         """
         self.update_state(self.STATES.BUSY)
-        self._transmission.set(value)
+        if self.ctrl_proxy:
+            val = self.ctrl_proxy.call("transmission_rest", val=value).get(
+                monitor_interval=0.5
+            )
+            self.update_value(val)
+        else:
+            self._transmission.set(value)
+
         self.update_state(self.STATES.READY)
 
     def get_value(self):
@@ -57,4 +74,7 @@ class Transmission(AbstractTransmission):
         Returns:
             (float): Transmission [%]
         """
-        return self._transmission.get()
+        if self.ctrl_proxy:
+            return self.ctrl_proxy.call("transmission_rest").get(monitor_interval=0.5)
+        else:
+            return self._transmission.get()
