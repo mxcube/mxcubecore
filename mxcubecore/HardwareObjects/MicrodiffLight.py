@@ -4,23 +4,11 @@ from mxcubecore.HardwareObjects.ExporterMotor import ExporterMotor
 class MicrodiffLight(ExporterMotor):
     def init(self):
         super().init()
-        try:
-            _low, _high = self.get_property("limits").split(",")
-            self._limits = (float(_low), float(_high))
-        except (AttributeError, TypeError, ValueError):
-            self._limits = (0, 10)
         self.chan_light_is_on = self.get_channel_object("chanLightIsOn")
         self.update_state(self.STATES.READY)
 
-    def get_state(self):
-        """Get the light state as a motor.
-        Returns:
-            (enum 'HardwareObjectState'): Light state.
-        """
-        return self._state
-
     def get_limits(self):
-        return self._limits
+        return self._nominal_limits
 
     def light_is_out(self):
         return self.chan_light_is_on.get_value()
