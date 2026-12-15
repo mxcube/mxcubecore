@@ -57,7 +57,7 @@ class BlissPhotonFlux(AbstractFlux):
             self.ctrl_proxy = proxy.session
         except Exception as exc:
             msg = f"BlissPhotonFlux: BLISS session not available {exc}"
-            logging.getLogger("HWR").warning(msg)
+            self.log.warning(msg)
 
         try:
             HWR.beamline.safety_shutter.connect("stateChanged", self.update_value)
