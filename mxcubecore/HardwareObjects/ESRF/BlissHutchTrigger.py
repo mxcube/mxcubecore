@@ -152,7 +152,7 @@ class BlissHutchTrigger(AbstractNState):
         msg = "%s hutch" % ("Entering" if enter else "Leaving")
         logging.getLogger("user_level_log").info(msg)
         if self._ctrl_proxy:
-            future = self.ctrl_proxy.call(
+            future = self._ctrl_proxy.call(
                 "hutch_actions",
                 enter=enter,
                 hutch_trigger=True,
