@@ -45,6 +45,7 @@ from gevent import (
 from PyTango import DevFailed
 from PyTango.gevent import DeviceProxy
 
+from mxcubecore import HardwareRepository as HWR
 from mxcubecore.HardwareObjects.abstract.AbstractNState import AbstractNState
 
 __copyright__ = """ Copyright © 2010-2020 by the MXCuBE collaboration """
@@ -64,11 +65,16 @@ class BlissHutchTrigger(AbstractNState):
         self._nominal_value = None
         self._polling_interval = None
         self._poll_task = None
+        self._ctrl_proxy = None
 
     def init(self):
         """Initialise properties and polling"""
         super().init()
-        self._bliss_obj = self.get_object_by_role("controller")
+        proxy = getattr(HWR.beamline, "control_proxy", None)
+        if proxy:
+            self._ctrl_proxy = proxy.session
+        else:
+            self._bliss_obj = self.get_object_by_role("controller")
         tango_device = self.get_property("pss_tango_device")
         try:
             self._proxy = DeviceProxy(tango_device)
@@ -104,9 +110,6 @@ class BlissHutchTrigger(AbstractNState):
             (ValueEnum): Last set value.
         """
         return self._nominal_value
-
-    def set_value(self, value, timeout=0):
-        super(BlissHutchTrigger, self).set_value(value, timeout=0)
 
     def _set_value(self, value):
         """Set the hutch trigger enable/disable value
@@ -148,4 +151,18 @@ class BlissHutchTrigger(AbstractNState):
         """
         msg = "%s hutch" % ("Entering" if enter else "Leaving")
         logging.getLogger("user_level_log").info(msg)
-        self._bliss_obj.hutch_actions(enter, hutch_trigger=True, **kwargs)
+        if self._ctrl_proxy:
+            future = self.ctrl_proxy.call(
+                "hutch_actions",
+                enter=enter,
+                hutch_trigger=True,
+                phase=kwargs.get("phase"),
+                emit_stdout=True,
+            )
+            future.subscribe_stdout(HWR.beamline.control_proxy.log_func)
+            try:
+                future.get()
+            except Exception as _ex:
+                self.log.error(f"Cannot prepare for loading: {_ex}")
+        else:
+            self._bliss_obj.hutch_actions(enter, hutch_trigger=True, **kwargs)
