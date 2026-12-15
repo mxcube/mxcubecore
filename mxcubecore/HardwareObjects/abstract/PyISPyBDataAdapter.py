@@ -1,9 +1,21 @@
 import logging
 from datetime import datetime, timedelta
 
+from mxcubecore.HardwareObjects.abstract.AbstractCollect import BeamlineConfig
+from mxcubecore.HardwareObjects.abstract.AbstractMultiCollect import (
+    BeamlineConfig as BeamlineMultiConfig,
+)
 from mxcubecore.HardwareObjects.abstract.PyISPyBRestClient import (
     PyISPyBRestClient,
     PyISPyBUnsuccessfulResponse,
+)
+from mxcubecore.HardwareObjects.abstract.PyISPyBValueFactory import (
+    is_time_between,
+    to_proposal,
+    to_pyispyb_beamline_setup,
+    to_pyispyb_data_collection,
+    to_sample,
+    to_session,
 )
 from mxcubecore.model.lims_session import LimsSessionManager, Proposal, Session
 
@@ -22,113 +34,22 @@ class PyISPyBDataAdapter:
         self.new_session_duration_days = new_session_duration_days
         self.logger = logging.getLogger("pyispyb_adapter")
 
-    def __is_time_between(
-        self, start_datetime: datetime, end_datetime: datetime
-    ) -> bool:
-        """Checks if the current time is between start and end."""
-        today = datetime.today()  # noqa: DTZ002
-        try:
-            return start_datetime <= today <= end_datetime
-        except TypeError:
-            self.logger.exception(
-                "Invalid date format. start: %s, end: %s, now: %s",
-                start_datetime,
-                end_datetime,
-                today,
-            )
-            return False
-
-    def __to_proposal(self, proposal: dict[str, str]) -> Proposal:
-        """
-        Converts proposal data received from PyISPyB REST API to a Proposal object.
-        """
-        return Proposal(
-            code=proposal.get("proposalCode").upper(),
-            number=proposal.get("proposalNumber"),
-            proposal_id=str(proposal.get("proposalId")),
-            title=proposal.get("title"),
-            type=proposal.get("type", ""),
-            name=proposal.get("proposal"),
-        )
-
-    def __to_session(self, session: dict) -> Session:
-        """Converts session data received from PyISPyB REST API to a Session object."""
-        proposal_name = session.get("proposal")
-        proposal_code = "".join([c for c in proposal_name if not c.isdigit()])
-        proposal_number = proposal_name[len(proposal_code) :]
-        title = session.get("title", "")
-        start_datetime = datetime.fromisoformat(session.get("startDate"))
-        end_datetime = datetime.fromisoformat(session.get("endDate"))
-        return Session(
-            code=proposal_code,
-            number=proposal_number,
-            proposal_name=proposal_name,
-            proposal_id=str(session.get("proposalId")),
-            session_id=str(session.get("sessionId")),
-            beamline_name=session.get("beamLineName", self.beamline_name),
-            title=title,
-            comments=session.get("comments"),
-            start_datetime=start_datetime,
-            end_datetime=end_datetime,
-            nb_shifts=str(session.get("nbShifts", "")),
-            scheduled=str(session.get("scheduled", "False")),
-            is_scheduled_time=self.__is_time_between(start_datetime, end_datetime),
-            is_scheduled_beamline=True,  # MAX IV does not care about this value
-        )
-
-    @staticmethod
-    def __to_sample(sample_data: dict) -> dict:
-        """
-        Convert sample data get from PyISPyB to internal
-        sample data structure.
-
-        Args:
-            sample_data (dict): The raw sample data from PyISPyB.
-
-        Returns:
-            dict: A dictionary conteining keys required by internal sample structure.
-        """
-        container = sample_data["Container"]
-        crystal = sample_data["Crystal"]
-        return {
-            # experimentType
-            "sampleId": sample_data["blSampleId"],
-            "code": sample_data["code"],
-            "sampleName": sample_data["name"],
-            "sampleLocation": sample_data["location"],
-            "containerSampleChangerLocation": container["sampleChangerLocation"],
-            "containerCode": container["code"],
-            "proteinAcronym": crystal["Protein"]["acronym"],
-            "crystalId": crystal["crystalId"],
-            "crystalSpaceGroup": crystal["space_group"],
-            "cellA": crystal["cell_a"],
-            "cellAlpha": crystal["cell_alpha"],
-            "cellB": crystal["cell_b"],
-            "cellBeta": crystal["cell_beta"],
-            "cellC": crystal["cell_c"],
-            "cellGamma": crystal["cell_gamma"],
-            "diffractionPlan": sample_data["DiffractionPlan"]["diffractionPlanId"],
-        }
-
-    def __find_proposal_by_id(self, proposal_id: int) -> Proposal:
-        return self.__to_proposal(
-            self.client.get("proposals?proposalId=%s" % (proposal_id))[0]
-        )
-
     def get_current_user_data(self) -> dict:
         """Fetches current user details."""
         return self.client.get("user/current")
 
     def get_proposals(self) -> list[Proposal]:
         """Returns proposals to which authenticated user has access."""
-        return [
-            self.__to_proposal(proposal) for proposal in self.client.get("proposals")
-        ]
+        return [to_proposal(proposal) for proposal in self.client.get("proposals")]
 
     def find_proposal(self, code: str, number: str) -> Proposal:
         """Finds a proposal by its code and number."""
-        return self.__to_proposal(
-            self.client.get("proposals?search=%s%s" % (code, number))[0]
+        return to_proposal(self.client.get("proposals?search=%s%s" % (code, number))[0])
+
+    def find_proposal_by_id(self, proposal_id: int) -> Proposal:
+        """Finds a proposal by its id."""
+        return to_proposal(
+            self.client.get("proposals?proposalId=%s" % (proposal_id))[0]
         )
 
     def get_sessions_by_code_and_number(
@@ -137,7 +58,7 @@ class PyISPyBDataAdapter:
         """Finds a session by its proposal code and number and beamline name."""
         return LimsSessionManager(
             sessions=[
-                self.__to_session(session)
+                to_session(session, beamline)
                 for session in self.client.get(
                     "sessions?proposal=%s%s&beamLineName=%s" % (code, number, beamline)
                 )
@@ -151,12 +72,12 @@ class PyISPyBDataAdapter:
         today = datetime.today()  # noqa: DTZ002
         day, month, year = today.day, today.month, today.year
         return [
-            self.__to_session(session)
+            to_session(session, beamline)
             for session in self.client.get(
                 "sessions?proposal=%s%s&beamLineName=%s&year=%s&month=%s&day=%s"
                 % (code, number, beamline, year, month, day)
             )
-            if self.__is_time_between(
+            if is_time_between(
                 datetime.fromisoformat(session.get("startDate")),
                 datetime.fromisoformat(session.get("endDate")),
             )
@@ -210,24 +131,30 @@ class PyISPyBDataAdapter:
             "comments": "Session created by the BCM",
             "scheduled": False,
         }
-        return self.__to_session(self.client.post("sessions", json=payload))
+        return to_session(
+            self.client.post("sessions", json=payload),
+            self.beamline_name,
+        )
 
-    def _store_data_collection_group(self, group_data: dict) -> dict:
+    def _store_data_collection_group(self, group_data: dict) -> int:
         """Stores data collection group in PyISPyB and returns the group id.
+
+        Response from PyISPyB: {
+            "dataCollectionGroupId": 0,
+            "experimentType": "string",
+            "blSampleId": 0,
+            "sessionId": 0,
+            "workflowId": 0
+        }
 
         Args:
             group_data: A dictionary containing data collection group information.
 
         Returns:
-            Response from PyISPyB: {
-                "dataCollectionGroupId": 0,
-                "experimentType": "string",
-                "blSampleId": 0,
-                "sessionId": 0,
-                "workflowId": 0
-            }
+            Number indicating the data collection group id.
         """
-        return self.client.post("datacollections/group", json=group_data)
+        response = self.client.post("datacollections/group", json=group_data)
+        return response["dataCollectionGroupId"]
 
     def _update_data_collection(self, mx_collection: dict) -> tuple[int, int]:
         """Updates data collection in PyISPyB.
@@ -239,24 +166,31 @@ class PyISPyBDataAdapter:
         Returns:
             Tuple containing data collection id and data collection group id.
         """
-        dc_id, dc_group_id = 0, 0
         if "collection_id" in mx_collection:
-            group_id = self._store_data_collection_group(mx_collection)[
-                "dataCollectionGroupId"
-            ]
+            group_id = self._store_data_collection_group(mx_collection)
             try:
-                dc_id, dc_group_id, *_ = self.client.post(
+                response = self.client.post(
                     "datacollections/datacollection",
-                    json={**mx_collection, "group_id": group_id},
+                    json=to_pyispyb_data_collection(
+                        {**mx_collection, "group_id": group_id}
+                    ),
                 )
             except PyISPyBUnsuccessfulResponse:
                 self.logger.exception("Error in _update_data_collection")
+            else:
+                try:
+                    return (
+                        response["dataCollectionId"],
+                        response["dataCollectionGroupId"],
+                    )
+                except KeyError:
+                    self.logger.exception("Malformed response from PyISPyB. Expected ")
         else:
             self.logger.error(
                 "Error in _update_data_collection: collection-id missing, "
                 "the PyISPyB data-collection is not updated."
             )
-        return dc_id, dc_group_id
+        return 0, 0
 
     def store_image(self, image_dict: dict) -> int:
         """Stores a data collection image in PyISPyB.
@@ -289,7 +223,7 @@ class PyISPyBDataAdapter:
     def get_samples(self, proposal_id: int) -> list[dict]:
         """Fetches samples for the given proposal id from PyISPyB."""
         try:
-            proposal = self.__find_proposal_by_id(proposal_id)
+            proposal = self.find_proposal_by_id(proposal_id)
             samples = self.client.get(
                 "samples?proposal=%s%s&beamLineName=%s"
                 % (proposal.code, proposal.number, self.beamline_name),
@@ -298,7 +232,7 @@ class PyISPyBDataAdapter:
         except PyISPyBUnsuccessfulResponse:
             self.logger.exception("Error in get_samples")
             return []
-        return [self.__to_sample(sample) for sample in samples]
+        return [to_sample(sample) for sample in samples]
 
     def store_robot_action(self, robot_action: dict) -> int:
         """Stores robot action.
@@ -380,10 +314,10 @@ class PyISPyBDataAdapter:
 
     def find_detector(
         self,
-        manufacturer,
-        model,
-        mode,
-        type="",  # noqa: A002
+        manufacturer: str,
+        model: str,
+        mode: str,
+        type: str = "",
     ) -> dict | None:
         """Finds detector by its type, manufacturer, model and mode.
 
@@ -397,16 +331,11 @@ class PyISPyBDataAdapter:
         Returns:
             A dictionary containing detector details.
         """
+        params = {"manufacturer": manufacturer, "model": model, "mode": mode}
+        if type:
+            params["type"] = type
         try:
-            return self.client.get(
-                "detectors?manufacturer=%s&model=%s&mode=%s&type=%s"
-                % (
-                    manufacturer,
-                    model,
-                    mode,
-                    type if type else "",
-                )
-            )
+            return self.client.get("detectors", params=params)
         except PyISPyBUnsuccessfulResponse:
             self.logger.exception("`Exception in find_detector")
             return None
@@ -444,13 +373,14 @@ class PyISPyBDataAdapter:
             session = {}
         return session
 
-    def store_beamline_setup(self, session_id: int, bl_config: dict) -> int | None:
+    def store_beamline_setup(self, session_id: int, bl_setup: dict) -> int | None:
         """
         Stores beamline setup in PyISPyB and associates it with the session.
 
         Args:
             session_id: The id of the session to associate the beamline setup with.
-            bl_config: A dictionary containing beamline setup information.
+            bl_setup: A dictionary containing beamline setup information.
+
         Returns:
             The id of the stored beamline setup. None if failed."""
         beamline_setup_id = None
@@ -458,18 +388,25 @@ class PyISPyBDataAdapter:
         if session:
             try:
                 beamline_setup_id = self.client.post(
-                    "beamline-setups/beamline-setup", json=bl_config
-                )
+                    "beamline-setups/beamline-setup", json=bl_setup
+                )["beamLineSetupId"]
             except PyISPyBUnsuccessfulResponse:
                 self.logger.exception(
                     "Failed to store or update beamline setup in PyISPyB"
                 )
-            bl_config["beamlineSetupId"] = beamline_setup_id
-            session["BeamLineSetup"] = bl_config
+            bl_setup["beamLineSetupId"] = beamline_setup_id
+            session["BeamLineSetup"] = bl_setup
             self.update_session(session)
         return beamline_setup_id
 
-    def store_data_collection(self, mx_collection, bl_config=None):
+    def store_data_collection_group(self, mx_collection):
+        self._store_data_collection_group(mx_collection)
+
+    def store_data_collection(
+        self,
+        mx_collection: dict,
+        bl_config: BeamlineConfig | BeamlineMultiConfig | None = None,
+    ) -> tuple[int, int]:
         self.logger.info("Storing datacollection in PyISPyB")
         return self._store_data_collection(mx_collection, bl_config)
 
@@ -480,36 +417,49 @@ class PyISPyBDataAdapter:
     def finalize_data_collection(self, mx_collection):
         return self.update_data_collection(mx_collection)
 
-    def _store_data_collection(self, mx_collection: dict, bl_config: dict | None):
-        """Stores data collection group in PyISPyB and returns the group id.
+    def _store_data_collection(
+        self,
+        mx_collection: dict,
+        bl_config: BeamlineConfig | BeamlineMultiConfig | None,
+    ) -> tuple[int, int]:
+        """
+        Stores data collection group in PyISPyB and returns the group id.
+        If bl_config provided, stores also a beamline setup.
 
         Args:
             mx_collection: A dictionary containing data collection information.
-            bl_config: A dictionary containing beamline setup information (optional).
+            bl_config: An optional named tuple containing beamline setup information.
 
         Returns:
             Store data collection id and detector id if found, otherwise 0.
         """
         detector_id = 0
         if bl_config:
-            bl_config["synchrotronMode"] = bl_config.get(
-                "synchrotronMode", mx_collection.get("synchrotronMode", "")
+            self.store_beamline_setup(
+                mx_collection["sessionId"],
+                to_pyispyb_beamline_setup(mx_collection, bl_config),
             )
-            self.store_beamline_setup(mx_collection["sessionId"], bl_config)
-            detector = self.find_detector(
-                bl_config.get("detector_manufacturer", ""),
-                bl_config.get("detector_model", ""),
-                bl_config.get("detector_binning_mode", ""),
-                bl_config.get("detector_type", ""),
+            params = (
+                bl_config.detector_manufacturer,
+                bl_config.detector_model,
+                bl_config.detector_binning_mode,
+                bl_config.detector_type,
             )
-            if detector:
-                detector_id = detector.get("detectorId", 0)
+            response = self.find_detector(*params)
+            try:
+                detector_id = response.get("detectorId", 0)
+            except (AttributeError, KeyError):
+                self.logger.warning(
+                    "No detector found for query parameters: %s, %s, %s, %s",
+                    *params,
+                )
+        dc_data = to_pyispyb_data_collection(mx_collection)
+        if detector_id:
+            dc_data["detectorId"] = detector_id
 
         response = self.client.post(
             "datacollections/datacollection",
-            json={**mx_collection, "detectorId": detector_id}
-            if detector_id
-            else mx_collection,
+            json=dc_data,
         )
         collection_id = response["dataCollectionId"]
         return collection_id, detector_id

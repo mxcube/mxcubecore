@@ -5,7 +5,7 @@ from urllib.parse import urljoin
 
 from requests import Session
 
-log = logging.getLogger("py-ispyb_client")
+log = logging.getLogger("HWR")
 
 
 class NoTokenException(Exception):
