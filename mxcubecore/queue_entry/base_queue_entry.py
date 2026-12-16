@@ -895,51 +895,35 @@ def mount_sample(data_model, centring_done_cb, async_result):
     if not HWR.beamline.sample_changer.has_loaded_sample():
         HWR.beamline.sample_changer.trigger_progress_message("Sample not loaded")
         raise QueueSkipEntryException("Sample not loaded", "")
-    else:
-        HWR.beamline.sample_changer.trigger_progress_message("Sample loaded")
-        sview = HWR.beamline.sample_view
-        centring_method = HWR.beamline.queue_manager.centring_method
 
-        if centring_method != CENTRING_METHOD.NONE:
-            try:
-                sview.connect("centringAccepted", centring_done_cb)
+    HWR.beamline.sample_changer.trigger_progress_message("Sample loaded")
+    centring_method = HWR.beamline.queue_manager.centring_method
+    if centring_method == CENTRING_METHOD.NONE:
+        return
 
-                if centring_method == CENTRING_METHOD.MANUAL:
-                    log.warning(
-                        "Manual centring used, waiting for" + " user to center sample"
-                    )
-                    sview.start_manual_centring()
-                elif centring_method == CENTRING_METHOD.LOOP:
-                    sview.start_auto_centring()
-                    log.warning("Centring sample, please wait")
-                elif centring_method == CENTRING_METHOD.FULLY_AUTOMATIC:
-                    log.info("Centring sample, please wait.")
-                    sview.start_auto_centring()
-                else:
-                    sview.start_manual_centring()
+    sview = HWR.beamline.sample_view
+    sview.connect("centringAccepted", centring_done_cb)
+    try:
+        if centring_method in (CENTRING_METHOD.LOOP, CENTRING_METHOD.FULLY_AUTOMATIC):
+            log.info("Centring sample, please wait.")
+            sview.start_auto_centring()
+        else:
+            log.warning("Manual centring used, waiting for user to center sample")
+            sview.start_manual_centring()
 
-                HWR.beamline.sample_changer.trigger_progress_message("Centring !")
-                centring_result = async_result.get()
+        HWR.beamline.sample_changer.trigger_progress_message("Centring !")
+        centring_result = async_result.get()
+    finally:
+        sview.disconnect("centringAccepted", centring_done_cb)
 
-                if centring_result["valid"]:
-                    HWR.beamline.sample_changer.trigger_progress_message(
-                        "Centring done !"
-                    )
-                    log.info("Centring saved")
-                else:
-                    HWR.beamline.sample_changer.trigger_progress_message(
-                        "Centring failed !"
-                    )
-                    if centring_method == CENTRING_METHOD.FULLY_AUTOMATIC:
-                        raise QueueSkipEntryException(
-                            "Could not center sample, skipping", ""
-                        )
-                    else:
-                        raise RuntimeError("Could not center sample")
-            except Exception:
-                logging.getLogger("HWR").exception("")
-            finally:
-                sview.disconnect("centringAccepted", centring_done_cb)
+    if centring_result["valid"]:
+        HWR.beamline.sample_changer.trigger_progress_message("Centring done !")
+        log.info("Centring saved")
+        return
+
+    HWR.beamline.sample_changer.trigger_progress_message("Centring failed !")
+    if centring_method == CENTRING_METHOD.FULLY_AUTOMATIC:
+        raise QueueSkipEntryException("Could not center sample, skipping", "")
 
 
 class DelayQueueEntry(BaseQueueEntry):
