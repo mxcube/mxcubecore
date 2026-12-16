@@ -233,7 +233,9 @@ def load_from_yaml(
             _table.append(
                 (role, class_name, configuration_file, "%.1d" % load_time, msg1)
             )
-            msg0 = "Done loading contents"
+            note = "; ".join(
+                message for message in ("Done loading contents", note) if message
+            )
 
         for role1, config_file in objects.items():
             fname, fext = os.path.splitext(config_file)
