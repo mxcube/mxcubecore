@@ -145,7 +145,7 @@ class QueueSerializer:
                 model = self._handle_energy_node(sample_node, n)
 
             elif isinstance(n, qmo.XrayCentring2) and n.shape:
-                result.append(self._handle_xray_centring_node(sample_node, n))
+                model = self._handle_xray_centring_node(sample_node, n)
 
             elif isinstance(n, qmo.TaskGroup) and getattr(
                 n, "interleave_num_images", 0
