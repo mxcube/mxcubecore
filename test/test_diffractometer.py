@@ -18,6 +18,8 @@
 
 """Test suite for AbstractDiffractometer"""
 
+from math import isclose
+
 import pytest
 
 from test.TestHardwareObjectBase import TestHardwareObjectBase
@@ -78,3 +80,11 @@ class TestDiffarctometer(TestHardwareObjectBase):
         assert test_object.get_constraint() == constraint_enum.RELEASE
         test_object.set_constraint(constraint_enum.STILL)
         assert test_object.get_constraint() == constraint_enum.STILL
+
+    def test_zoom_extend(self, test_object):
+        test_object.zoom.set_value(test_object.zoom.VALUES.LEVEL2)
+        lvl, pixels_mm = test_object.zoom.get_value_extend()
+        assert lvl == test_object.zoom.VALUES.LEVEL2
+        # the calibration is set in the DiffractometerMockup.py
+        assert isclose(pixels_mm[0], 2252, abs_tol=1) is True
+        assert isclose(pixels_mm[1], 2242, abs_tol=1) is True
