@@ -148,7 +148,7 @@ def test_get_refreshes_expired_token(client):
     response = build_response(json_data={"ok": True})
     client._session.get = MagicMock(return_value=response)
 
-    client.get("users")
+    client.get("users", skip_refresh=False)
 
     client._refresh_access_token.assert_called_once()
 
@@ -163,7 +163,7 @@ def test_get_retries_after_401(client):
     client._session.get = MagicMock(side_effect=[unauthorized, success])
     client._refresh_access_token = MagicMock()
 
-    result = client.get("users")
+    result = client.get("users", skip_refresh=False)
 
     assert result == {"ok": True}
     client._refresh_access_token.assert_called_once()
