@@ -44,7 +44,7 @@ jobs:
 
       - name: Write Python tests coverage comments on pull request
         id: coverage-comment
-        uses: MishaKav/pytest-coverage-comment@v1.13.1
+        uses: MishaKav/pytest-coverage-comment@v1.13.3
         with:
           repo-token: ${{ secrets.CI_TOKEN }}
           pytest-coverage-path: ./pytest-coverage.txt
